@@ -15,9 +15,14 @@ Toutes les commandes se lancent depuis la racine du projet, dans **PowerShell**.
 | Node.js | 20+ | ✅ v26.5.1 |
 | pnpm | 8+ | ✅ 8.15.3 |
 | Git | 2.x | ✅ 2.55 |
-| Rust / Cargo | stable | ❌ à installer |
-| MSVC Build Tools | VS 2022 | ❌ à vérifier |
+| Rust / Cargo | stable | ✅ 1.97.1 (`stable-x86_64-pc-windows-msvc`) |
+| MSVC Build Tools | VS 2022 | ✅ Build Tools 2022 — 17.14 |
 | WebView2 | — | ✅ préinstallé sur Windows 11 |
+| GitHub CLI (`gh`) | — | ❌ optionnel, voir 3.3 |
+
+> [!NOTE]
+> Les sections 1 et 2 ont été exécutées avec succès le 19/08/2026 : les durées et
+> tailles indiquées plus bas sont celles réellement mesurées sur cette machine.
 
 ### 1.1 Outils de compilation C++ (à faire **avant** Rust)
 
@@ -83,6 +88,8 @@ compilé **et copié** dans les ressources de Tauri avant toute compilation de l
 pnpm sync:runner
 ```
 
+Durée mesurée : **13 s**, pour un binaire de **237 Ko**.
+
 Ce raccourci enchaîne trois étapes :
 
 | Script | Rôle |
@@ -112,16 +119,22 @@ pnpm tauri build
 pnpm copy:resources
 ```
 
+Durée mesurée pour la première compilation : **11 min 09 s** (compilation Rust)
+plus ~3 min de mise en paquet, WiX étant téléchargé au passage.
+
 Les fichiers produits :
 
 ```text
 src-tauri/target/release/
-├── discord-quest-completer.exe      ← application principale
-├── data/src-win.exe                 ← modèle de faux exécutable (requis !)
+├── discord-quest-completer.exe                        16,7 Mo  ← application
+├── data/src-win.exe                                    237 Ko  ← faux exécutable (requis !)
 └── bundle/
-    ├── msi/…msi                     ← installateur MSI
-    └── nsis/…-setup.exe             ← installateur NSIS
+    ├── msi/Discord Quest Completer_25.4.18_…msi        6,2 Mo  ← installateur MSI
+    └── nsis/Discord Quest Completer_25.4.18_…exe       4,3 Mo  ← installateur NSIS
 ```
+
+> `data/src-win.exe` est déjà placé par Tauri (clé `resources` de `tauri.conf.json`).
+> La commande `pnpm copy:resources` ne fait que garantir qu'il est à jour.
 
 > [!IMPORTANT]
 > Pour une distribution **portable**, l'exe principal ne suffit pas : copiez
@@ -141,8 +154,17 @@ pnpm build     # vue-tsc + vite, ~3 s
 
 ## 3. Publier sur un dépôt privé
 
-Le dossier n'est pas encore un dépôt Git. Deux méthodes : la ligne de commande
-(`gh`, recommandée) ou l'interface web.
+> [!NOTE]
+> **Les étapes 3.1 et 3.2 sont déjà faites.** Le dépôt local est initialisé sur la
+> branche `main` avec deux commits (100 fichiers, 2,6 Mo) et un `.gitattributes`.
+> Il ne reste plus qu'à créer le dépôt distant et à envoyer : passez en 3.3 ou 3.4.
+>
+> Les commits portent l'identité Git configurée sur la machine
+> (`dav.js <adresse-masquee@example.com>`). Pour les réattribuer à `firedave-dev`,
+> corrigez l'identité (3.1) puis lancez
+> `git rebase --root --exec "git commit --amend --no-edit --reset-author"`.
+
+Deux méthodes pour la suite : la ligne de commande (`gh`, recommandée) ou l'interface web.
 
 ### 3.1 Vérifier l'identité Git
 
@@ -182,6 +204,11 @@ git status --short
 ```powershell
 winget install --id GitHub.cli
 ```
+
+> [!IMPORTANT]
+> Lancez cette commande **vous-même, dans un terminal interactif** : `winget` peut
+> demander une confirmation ou une élévation qu'un script automatisé ne peut pas
+> fournir (l'installation reste alors bloquée sans message).
 
 Rouvrez le terminal, puis :
 
