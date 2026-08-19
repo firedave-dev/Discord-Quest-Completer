@@ -1,0 +1,254 @@
+@import "tailwindcss";
+
+/* =========================================================================
+   Système de design — Discord Quest Completer
+   Palette inspirée de Discord (blurple), pensée pour les modes clair/sombre.
+   Les couleurs sémantiques sont exposées à Tailwind via @theme, ce qui permet
+   d'écrire `bg-panel`, `text-muted`, `border-line`… sans variantes `dark:`.
+   ========================================================================= */
+
+@theme {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+  /* Surfaces et texte (résolus depuis les variables de thème ci-dessous) */
+  --color-bg: var(--app-bg);
+  --color-panel: var(--app-panel);
+  --color-panel-soft: var(--app-panel-soft);
+  --color-panel-hover: var(--app-panel-hover);
+  --color-line: var(--app-line);
+  --color-line-strong: var(--app-line-strong);
+  --color-fg: var(--app-fg);
+  --color-muted: var(--app-muted);
+  --color-subtle: var(--app-subtle);
+
+  /* Couleurs d'accentuation */
+  --color-brand: #5865f2;
+  --color-brand-hover: #4752c4;
+  --color-brand-soft: var(--app-brand-soft);
+  --color-success: #1a9c55;
+  --color-success-soft: var(--app-success-soft);
+  --color-danger: #d83c3e;
+  --color-danger-soft: var(--app-danger-soft);
+  --color-warning: #cc8a1a;
+
+  --radius-app: 0.75rem;
+}
+
+:root {
+  color-scheme: light;
+
+  --app-bg: #f2f3f7;
+  --app-panel: #ffffff;
+  --app-panel-soft: #f7f8fb;
+  --app-panel-hover: #f0f1f6;
+  --app-line: #e2e4ec;
+  --app-line-strong: #cdd0dc;
+  --app-fg: #1a1c22;
+  --app-muted: #565b6b;
+  --app-subtle: #878c9c;
+  --app-brand-soft: #ebedff;
+  --app-success-soft: #e4f6ec;
+  --app-danger-soft: #fdeaea;
+  --app-ring: rgb(88 101 242 / 0.35);
+  --app-shadow: 0 1px 2px rgb(18 20 30 / 0.05), 0 10px 30px -18px rgb(18 20 30 / 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --app-bg: #0e0f14;
+    --app-panel: #171922;
+    --app-panel-soft: #1d1f2a;
+    --app-panel-hover: #222532;
+    --app-line: #272a37;
+    --app-line-strong: #363a4b;
+    --app-fg: #f0f1f5;
+    --app-muted: #a2a7b8;
+    --app-subtle: #757b8d;
+    --app-brand-soft: #1e2140;
+    --app-success-soft: #12291d;
+    --app-danger-soft: #2c1618;
+    --app-ring: rgb(88 101 242 / 0.5);
+    --app-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 34px -18px rgb(0 0 0 / 0.7);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --app-bg: #0e0f14;
+  --app-panel: #171922;
+  --app-panel-soft: #1d1f2a;
+  --app-panel-hover: #222532;
+  --app-line: #272a37;
+  --app-line-strong: #363a4b;
+  --app-fg: #f0f1f5;
+  --app-muted: #a2a7b8;
+  --app-subtle: #757b8d;
+  --app-brand-soft: #1e2140;
+  --app-success-soft: #12291d;
+  --app-danger-soft: #2c1618;
+  --app-ring: rgb(88 101 242 / 0.5);
+  --app-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 34px -18px rgb(0 0 0 / 0.7);
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg text-fg font-sans antialiased;
+    /* L'application est une fenêtre de bureau : pas de sélection accidentelle. */
+    user-select: none;
+  }
+
+  /* Le texte utile (identifiants, chemins) reste copiable. */
+  code,
+  kbd,
+  .selectable {
+    user-select: text;
+  }
+
+  ::selection {
+    background-color: var(--color-brand);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  /* Barres de défilement discrètes */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-strong) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--app-line-strong);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  /* ---- Boutons -------------------------------------------------------- */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-app border border-transparent
+           px-3.5 py-2 text-sm font-medium whitespace-nowrap
+           transition-colors duration-150 cursor-pointer
+           disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply bg-brand text-white hover:bg-brand-hover;
+  }
+
+  .btn-success {
+    @apply bg-success text-white hover:brightness-110;
+  }
+
+  .btn-danger {
+    @apply bg-danger text-white hover:brightness-110;
+  }
+
+  .btn-secondary {
+    @apply border-line bg-panel-soft text-fg hover:bg-panel-hover;
+  }
+
+  .btn-ghost {
+    @apply text-muted hover:bg-panel-hover hover:text-fg;
+  }
+
+  .btn-sm {
+    @apply px-2.5 py-1.5 text-xs;
+  }
+
+  .btn-icon {
+    @apply h-9 w-9 p-0;
+  }
+
+  /* ---- Conteneurs ----------------------------------------------------- */
+  .card {
+    @apply rounded-app border border-line bg-panel;
+    box-shadow: var(--app-shadow);
+  }
+
+  .card-header {
+    @apply flex items-center justify-between gap-3 border-b border-line px-4 py-3;
+  }
+
+  .card-title {
+    @apply text-sm font-semibold tracking-wide text-fg;
+  }
+
+  /* ---- Formulaires ---------------------------------------------------- */
+  .input {
+    @apply w-full rounded-app border border-line bg-panel px-3 py-2.5 text-sm text-fg
+           placeholder:text-subtle transition-colors;
+  }
+
+  .input:focus {
+    @apply border-brand outline-none;
+    box-shadow: 0 0 0 3px var(--app-ring);
+  }
+
+  /* ---- Étiquettes ----------------------------------------------------- */
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium;
+  }
+
+  .pill-neutral {
+    @apply bg-panel-soft text-muted;
+  }
+
+  .pill-brand {
+    @apply bg-brand-soft text-brand;
+  }
+
+  .pill-success {
+    @apply bg-success-soft text-success;
+  }
+
+  .pill-danger {
+    @apply bg-danger-soft text-danger;
+  }
+
+  .mono {
+    @apply font-mono text-[0.75rem];
+    /* Les identifiants et chemins doivent rester copiables. */
+    user-select: text;
+  }
+}
+
+@layer utilities {
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  .fade-right {
+    -webkit-mask-image: linear-gradient(to right, black 88%, transparent 100%);
+    mask-image: linear-gradient(to right, black 88%, transparent 100%);
+  }
+}
