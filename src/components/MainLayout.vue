@@ -32,7 +32,7 @@ const themeTitle = computed(() => `Apparence : ${THEME_LABELS[mode.value]} (cliq
       <div class="mx-auto flex h-14 max-w-6xl items-center gap-4 px-5">
         <!-- Identité -->
         <div class="flex min-w-0 items-center gap-2.5">
-          <img src="/logo.svg" alt="" class="h-7 w-7 rounded-md" />
+          <img src="/logo.png" alt="" class="h-7 w-7 rounded-md" />
           <span class="truncate text-sm font-semibold tracking-tight">{{ APP.name }}</span>
         </div>
 
