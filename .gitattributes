@@ -1,0 +1,14 @@
+# Normalise les fins de ligne : LF dans le depot, natif dans la copie de travail.
+* text=auto eol=lf
+
+# Les scripts shell doivent rester en LF (workflows GitHub Actions).
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Fichiers binaires : aucune conversion.
+*.png binary
+*.ico binary
+*.icns binary
+*.svg text
+*.exe binary
