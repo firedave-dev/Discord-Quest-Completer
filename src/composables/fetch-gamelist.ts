@@ -1,5 +1,5 @@
 import { Game } from '@/types/types';
-import { tryOnMounted, useAsyncState } from '@vueuse/core';
+import { createGlobalState, tryOnMounted, useAsyncState } from '@vueuse/core';
 import { ref } from 'vue';
 import { message } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
@@ -12,8 +12,11 @@ import { useGlobalState } from './app-state';
  *   1. le miroir GitHub Pages (rapide et stable) ;
  *   2. l'API Discord ;
  *   3. la copie embarquée dans l'application (secours hors ligne).
+ *
+ * État global : le catalogue n'est récupéré qu'une fois et reste partagé entre
+ * l'accueil et la rotation automatique.
  */
-export function useFetchGameList() {
+export const useFetchGameList = createGlobalState(() => {
     const { addLog } = useGlobalState();
 
     async function fetchGameListGHMirror() {
@@ -145,4 +148,4 @@ export function useFetchGameList() {
         isLoadingBundled,
         allFetchDone
     }
-}
+});

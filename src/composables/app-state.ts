@@ -3,6 +3,7 @@ import { computed, ComputedRef, ShallowRef, shallowRef, triggerRef } from 'vue'
 
 export const Pages = {
     HOME: 'home',
+    ROTATION: 'rotation',
     JOURNAL: 'journal',
 } as const
 export type Pages = typeof Pages[keyof typeof Pages]

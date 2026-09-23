@@ -2,11 +2,11 @@
 import { ref, computed, provide } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { emit as emitTauriEvent } from '@tauri-apps/api/event';
-import { path } from '@tauri-apps/api';
-import { randomString } from '@/utils/random-string';
 import { GameActionsProvider, GameExecutable, type Game } from '@/types/types';
 import { GameActionsKey } from '@/constants/constants';
 import { useFetchGameList } from '@/composables/fetch-gamelist';
+import { useGameLibrary } from '@/composables/game-library';
+import { createFakeGame, formatError, startFakeGame, stopFakeGame } from '@/composables/game-runner';
 import { useGlobalState } from '@/composables/app-state';
 import GameSearch from '@/components/GameSearch.vue';
 import GameExecutables from '@/components/GameExecutables.vue';
@@ -54,40 +54,19 @@ function hideDialog() {
 /* ------------------------------------------------------------------ */
 /* Liste des jeux selectionnes                                         */
 /* ------------------------------------------------------------------ */
-const gameList = ref<Game[]>([]);
-const selectedGameId = ref<string | null | undefined>(null);
+// Etat global : l'onglet Rotation manipule les memes objets, un jeu qu'elle
+// lance apparait donc « en cours » ici aussi.
+const {
+    gameList,
+    selectedGame,
+    addedGameIds,
+    runningGame,
+    addGameToList,
+    removeGameFromList,
+    selectGame,
+} = useGameLibrary();
+
 const currentlyPlaying = ref<string | null>(null);
-
-const selectedGame = computed(() => {
-    if (!selectedGameId.value) return null;
-    return gameList.value.find(g => g.uid === selectedGameId.value) ?? null;
-});
-
-const addedGameIds = computed(() => gameList.value.map(g => g.id));
-
-const runningGame = computed(() => gameList.value.find(g => g.is_running) ?? null);
-
-function addGameToList(game: Game) {
-    if (!gameList.value.some(g => g.id === game.id)) {
-        const entry: Game = { uid: randomString(), ...game };
-        gameList.value.push(entry);
-        // Le jeu tout juste ajoute devient le jeu actif : une etape de moins.
-        selectedGameId.value = entry.uid;
-        addLog(`Jeu ajouté à la liste : ${game.name}`);
-    }
-}
-
-function removeGameFromList(game: Game) {
-    const gameId = game.uid;
-    gameList.value = gameList.value.filter(g => g.uid !== gameId);
-    if (selectedGameId.value === gameId) {
-        selectedGameId.value = gameList.value[0]?.uid ?? null;
-    }
-}
-
-function selectGame(game: Game) {
-    selectedGameId.value = game?.uid;
-}
 
 /* ------------------------------------------------------------------ */
 /* Etat d'un jeu / d'un executable                                     */
@@ -119,12 +98,7 @@ async function createDummyGame(game: Game | null, executable: GameExecutable) {
     const executableItem = gameToInstall?.executables.find(exe => exe.name === executable.name);
 
     if (gameToInstall && executableItem) {
-        await invoke('create_fake_game', {
-            path: executable.path,
-            executable_name: executable.filename,
-            path_len: executable.segments,
-            app_id: Number(gameToInstall.id),
-        });
+        await createFakeGame(gameToInstall, executable);
         addLog(`Faux exécutable créé pour : ${gameToInstall.name}`);
         gameToInstall.is_installed = true;
         executableItem.is_installed = true;
@@ -158,14 +132,7 @@ async function playGame({ game, executable }: { game: Game, executable: GameExec
         const executableItem = gameToPlay?.executables.find(exe => exe.name === executable.name);
 
         if (gameToPlay && executableItem) {
-            await invoke('run_background_process', {
-                name: game.name,
-                path: executable.path,
-                executable_name: executable.filename,
-                path_len: executable.segments,
-                app_id: Number(gameToPlay.id),
-                exec_path: path.join(executable.path!, executable.filename!),
-            });
+            await startFakeGame(gameToPlay, executable);
             gameToPlay.is_running = true;
             executableItem.is_running = true;
         }
@@ -185,7 +152,7 @@ async function stopPlaying({ game, executable }: { game: Game, executable: GameE
 
     if (gameToStop && executableItem) {
         try {
-            await invoke('stop_process', { exec_name: executable.filename! });
+            await stopFakeGame(executable);
             addLog(`Processus arrêté : ${game.name} (${executable.name})`);
         } catch (error) {
             addLog('error', `Échec de l'arrêt du processus : ${formatError(error)}`);
@@ -196,10 +163,6 @@ async function stopPlaying({ game, executable }: { game: Game, executable: GameE
             executableItem.is_running = false;
         }
     }
-}
-
-function formatError(error: unknown) {
-    return error instanceof Error ? error.message : String(error);
 }
 
 /* ------------------------------------------------------------------ */

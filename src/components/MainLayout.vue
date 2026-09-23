@@ -14,6 +14,7 @@ const { mode, cycleTheme } = useTheme();
 
 const NAV_ITEMS = [
   { key: Pages.HOME, label: 'Accueil' },
+  { key: Pages.ROTATION, label: 'Rotation' },
   { key: Pages.JOURNAL, label: 'Journal' },
 ] as const;
 

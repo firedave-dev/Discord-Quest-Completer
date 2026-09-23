@@ -16,6 +16,9 @@ export interface Game {
     executables: GameExecutable[];
     aliases?: string[];
     themes?: string[];
+    /** Empreintes CDN Discord servant a recuperer l'icone / la banniere du jeu. */
+    icon_hash?: string | null;
+    cover_image_hash?: string | null;
     is_running?: boolean;
     is_installed?: boolean;
 }

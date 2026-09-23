@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue';
-import { path } from '@tauri-apps/api';
-import { EXECUTABLE_OS, GameActionsKey, OS_LABELS } from '@/constants/constants';
+import { GameActionsKey, OS_LABELS } from '@/constants/constants';
 import { GameActionsProvider, type Game, type GameExecutable } from '@/types/types';
+import { isSupportedExecutable, splitExecutableName, toPayloadExecutable } from '@/utils/executables';
 import IconPlay from './IconPlay.vue';
 import IconStop from './IconStop.vue';
 
@@ -18,53 +18,10 @@ const emit = defineEmits<{
 
 const gameActions = inject<GameActionsProvider>(GameActionsKey);
 
-const filteredExecutables = computed(() => {
-    return props.game.executables.filter(executable => {
-        // Linux et macOS ne sont pas encore pris en charge.
-        return executable.os !== EXECUTABLE_OS.LINUX && executable.os !== EXECUTABLE_OS.DARWIN
-            && !hasIllegalCharacters(executable.name);
-    });
-});
+const filteredExecutables = computed(() => props.game.executables.filter(isSupportedExecutable));
 
 function osLabel(os: string) {
     return OS_LABELS[os] ?? os;
-}
-
-/** Découpe le chemin de l'exécutable en segments lisibles (fil d'Ariane). */
-function splitExecutableName(executable: GameExecutable) {
-    const allSections = executable.name.split(/\|\//);
-
-    const last = allSections[allSections.length - 1];
-    // On retire l'extension ; s'il n'y en a pas, on garde le segment tel quel.
-    const name = last?.split('.').slice(0, -1).join('.') || last;
-    return [
-        ...allSections.slice(0, -1),
-        name,
-    ];
-}
-
-function getExecutablePath(executable: GameExecutable) {
-    const allSections = executable.name.split(/\|\//);
-    return allSections.slice(0, -1).join(path.sep());
-}
-
-function getFilename(executable: GameExecutable) {
-    return executable.name.split(/\|\//).pop();
-}
-
-function hasIllegalCharacters(value: string) {
-    const illegalChars = ['>', '<', ':', '"', '|', '?', '*'];
-    return illegalChars.some(char => value.includes(char));
-}
-
-/** Complète l'exécutable avec les informations attendues par le backend Rust. */
-function toPayloadExecutable(executable: GameExecutable): GameExecutable {
-    return {
-        ...executable,
-        path: getExecutablePath(executable),
-        segments: splitExecutableName(executable).length,
-        filename: getFilename(executable),
-    };
 }
 
 function handleLaunch(executable: GameExecutable) {
