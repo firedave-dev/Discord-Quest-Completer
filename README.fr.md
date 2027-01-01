@@ -191,4 +191,4 @@ Discord est une marque de Discord Inc., citée ici à titre purement descriptif.
 Basé sur [discord-quest-completer](https://github.com/markterence/discord-quest-completer)
 de Mark Terence Tiglao. Cette version est maintenue par [firedave-dev](https://github.com/firedave-dev).
 
-Distribué sous [licence MIT](LICENSE).
+Distribué sous [licence MIT](LICENSE). Une [traduction française](LICENSE.fr.md) est fournie pour information.

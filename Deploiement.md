@@ -253,6 +253,7 @@ curl.exe -L -o src/assets/gamelist.json https://discord.com/api/applications/det
 
 ## 7. Rappel légal
 
-Ce projet est sous [licence MIT](LICENSE) © Mark Terence Tiglao, 2025. Vous pouvez
+Ce projet est sous [licence MIT](LICENSE) ([traduction](LICENSE.fr.md)) © Mark Terence
+Tiglao, 2025, et firedave-dev, 2026-2027. Vous pouvez
 le republier, y compris en privé, à condition de conserver le fichier `LICENSE` et
 la mention de l'auteur d'origine — c'est déjà le cas dans ce dépôt.
