@@ -129,8 +129,8 @@ src-tauri/target/release/
 ├── discord-quest-completer.exe                        16,7 Mo  ← application
 ├── data/src-win.exe                                    237 Ko  ← faux exécutable (requis !)
 └── bundle/
-    ├── msi/Discord Quest Completer_25.4.18_…msi        6,2 Mo  ← installateur MSI
-    └── nsis/Discord Quest Completer_25.4.18_…exe       4,3 Mo  ← installateur NSIS
+    ├── msi/Discord Quest Completer_1.2.0_…msi         6,2 Mo  ← installateur MSI
+    └── nsis/Discord Quest Completer_1.2.0_…exe        4,3 Mo  ← installateur NSIS
 ```
 
 > `data/src-win.exe` est déjà placé par Tauri (clé `resources` de `tauri.conf.json`).
@@ -245,44 +245,37 @@ utiliser comme mot de passe — pas votre mot de passe GitHub.
 
 ## 4. Configurer les GitHub Actions
 
-Trois workflows sont fournis. En dépôt privé, ils consomment vos minutes Actions
-gratuites (2 000/mois sur un compte Free).
+Trois workflows sont fournis. Aucun ne démarre tout seul à heure fixe : ils se lancent
+depuis l'onglet *Actions* → *Run workflow*. En dépôt privé, ils consomment vos minutes
+Actions gratuites (2 000 par mois sur un compte Free, une minute Windows comptant double).
 
-### 4.1 `build-release.yaml` — compilation et pré-version
+### 4.1 `build-release.yaml` : préparer une release
 
-Déclenchement **manuel** (onglet *Actions* → *publish* → *Run workflow*).
+1. Mettez à jour la version dans `package.json`, `src-tauri/tauri.conf.json` et
+   `src-tauri/Cargo.toml`.
+2. Écrivez les notes dans `docs/releases/v<version>.md`.
+3. Lancez le workflow *publish*. Aucun secret n'est nécessaire.
 
-> [!WARNING]
-> Ce workflow télécharge la liste des jeux depuis un secret et **échoue** s'il est
-> absent. Créez-le dans *Settings → Secrets and variables → Actions → New repository secret* :
->
-> | Nom | Valeur |
-> | --- | --- |
-> | `GAME_LIST_URL` | `https://discord.com/api/applications/detectable` |
+Le résultat est une release au statut **brouillon**, avec le ZIP portable et les deux
+installateurs. Relisez-la dans *Releases*, puis publiez-la.
 
-Le résultat est publié en **pre-release au statut brouillon** : allez dans
-*Releases* pour la relire et la publier.
+### 4.2 `pages.yaml` : miroir de la liste des jeux
 
-### 4.2 `pages.yaml` — miroir de la liste des jeux
-
-Publie quotidiennement `detectable.json` sur GitHub Pages. Il attend les secrets
-`DETECTABLE_ENDPOINT`, `DETECTABLE_VERSIONED_ENDPOINT` et la variable
-`DETECTABLE_VERSION`.
+Publie `detectable.json` sur GitHub Pages. Il attend les secrets `DETECTABLE_ENDPOINT`,
+`DETECTABLE_VERSIONED_ENDPOINT` et la variable `DETECTABLE_VERSION`.
 
 > [!NOTE]
-> **GitHub Pages n'est pas disponible sur les dépôts privés** avec un compte Free
-> (il faut Pro/Team/Enterprise). Sans cela, supprimez `.github/workflows/pages.yaml`
-> pour éviter un échec quotidien par courriel.
+> L'application n'en a pas besoin : elle utilise le miroir du projet d'origine.
+> GitHub Pages n'est pas disponible sur les dépôts privés avec un compte Free.
 
-Si vous activez ce miroir un jour, pointez l'application dessus : l'URL est isolée
-dans une constante commentée, en haut de
-[`src-tauri/src/lib.rs`](src-tauri/src/lib.rs) (`GAMELIST_MIRROR_URL`). Pensez
-aussi à autoriser le domaine dans `src-tauri/capabilities/default.json`.
+Si vous activez ce miroir un jour, remplacez l'adresse `GAMELIST_MIRROR_URL` dans
+[`src-tauri/src/lib.rs`](src-tauri/src/lib.rs) et autorisez le domaine dans
+`src-tauri/capabilities/default.json`.
 
-### 4.3 `rust-check.yml` — vérification planifiée
+### 4.3 `rust-check.yml` : vérifications
 
-Compile le code Rust tous les 2 jours et sur chaque pull request. Aucun secret requis.
-Supprimez le bloc `schedule:` si vous ne voulez pas de compilation automatique.
+Teste et compile toute l'application, à la demande et sur chaque pull request qui modifie
+le code Rust. Aucun secret n'est nécessaire.
 
 ---
 

@@ -6,8 +6,6 @@ on:
     paths:
       - '**/*.rs'
       - '**/Cargo.toml'
-  schedule:
-    - cron: "0 0 */2 * *"   # every 2 days at midnight
   workflow_dispatch:
   
 env:
@@ -57,27 +55,13 @@ jobs:
           key: ${{ runner.os }}-cargo-index-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-index-
 
-      - name: Get Game List
-        shell: bash
-        env:
-          GAME_LIST_URL: ${{ secrets.GAME_LIST_URL }}
-        run: |
-          curl -L -o src/assets/gamelist.json $GAME_LIST_URL
-          if [ ! -f src/assets/gamelist.json ]; then
-            echo "Failed to download game list"
-            exit 1
-          fi
-          if [ ! -s src/assets/gamelist.json ]; then
-            echo "Game list is empty"
-            exit 1
-          fi
-      
-      # Build src-win
-      - name: Build src-win project x86_64 binary
+      # The application contains this program, so it must be built first.
+      - name: Build the simulation window (src-win)
         if: matrix.platform == 'windows-latest'
         shell: bash
         run: | 
           cd src-win
+          cargo test
           cargo build --release --verbose
           cd ..
           cp ./src-win/target/release/src-win.exe ./src-tauri/resources/src-win.exe
@@ -89,6 +73,13 @@ jobs:
 
       - name: install frontend dependencies
         run: pnpm install
+
+      - name: Test the Rust code
+        working-directory: src-tauri
+        run: |
+          mkdir -p ../dist
+          cargo test --lib
+        shell: bash
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -103,13 +94,10 @@ jobs:
         with:
           name: tauri-win-release
           retention-days: 3
-          # pick only the files we need for the release like the binary and the data folder
-          # resource folders and installers.
           path: |
             src-tauri/target/release/discord-quest-completer.exe
             src-tauri/target/release/bundle/
             src-tauri/target/release/data/
-            src-tauri/target/release/resources/
 
       - name: Create artifact (debug)
         id: create_artifact_debug
@@ -121,7 +109,6 @@ jobs:
             src-tauri/target/debug/discord-quest-completer.exe
             src-tauri/target/debug/bundle/
             src-tauri/target/debug/data/
-            src-tauri/target/debug/resources/
 
   release-check:
     needs: build-tauri
@@ -137,7 +124,6 @@ jobs:
       - name: Download artifact
         uses: actions/download-artifact@v4
         with:
-          # artifcats: tauri-win-release, tauri-win-debug
           pattern: tauri-win-*
           merge-multiple: false
 
@@ -150,14 +136,11 @@ jobs:
           mkdir -p ./build/${{ env.win_build_release_dir }}
           cp tauri-win-release/discord-quest-completer.exe ./build/${{ env.win_build_release_dir }}/
           cp -r tauri-win-release/data/ ./build/${{ env.win_build_release_dir }}/
-          cp -r tauri-win-release/resources/ ./build/${{ env.win_build_release_dir }}/
           zip -r ./build/${{ env.win_build_release_dir }}.zip ./build/${{ env.win_build_release_dir }}
           
           mkdir -p ./build/${{ env.win_build_debug_dir }}
           cp tauri-win-debug/discord-quest-completer.exe ./build/${{ env.win_build_debug_dir }}/
           cp -r tauri-win-debug/data/ ./build/${{ env.win_build_debug_dir }}/
-          cp -r tauri-win-debug/resources/ ./build/${{ env.win_build_debug_dir }}/
-          # zip -r ./build/${{ env.win_build_debug_dir }}.zip ./build/${{ env.win_build_debug_dir }}
 
           echo "win_build_release_dir=${{ env.win_build_release_dir }}" >> $GITHUB_ENV
           echo "win_build_debug_dir=${{ env.win_build_debug_dir }}" >> $GITHUB_ENV
@@ -200,4 +183,4 @@ jobs:
           name: bundle-release-${{ env.version }}.zip
           retention-days: 3
           path: |
-            ./tauri-win-release/bundle/**/*            
+            ./tauri-win-release/bundle/**/*

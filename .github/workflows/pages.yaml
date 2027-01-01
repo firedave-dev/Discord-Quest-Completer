@@ -1,18 +1,19 @@
 name: Update Detectable
 
+# Hosts a copy of the Discord list of games on GitHub Pages.
+#
+# Manual start only. Before running it, enable GitHub Pages in the settings of the
+# repository (on a free account, the repository must be public) and create the
+# secrets and the variable used below.
 on:
-  schedule:
-    - cron: '0 0 * * *' # every day at midnight
   workflow_dispatch:
 
 jobs:
   pages_deploy:
-    # Required permissions for GitHub Pages deployment
     permissions:
       contents: read
       pages: write
       id-token: write
-    # Required for GitHub Pages deployment
     environment:
       name: github-pages
       url: ${{steps.deployment.outputs.page_url}}
