@@ -29,14 +29,14 @@ name = "src-win"
 path = "src/main.rs"
 
 [profile.release]
-opt-level = "z"       # Optimize for size
-lto = true            # Enable Link Time Optimization
-codegen-units = 1     # Reduce parallel code generation units to increase optimization
-panic = "abort"       # Remove panic unwinding code
-strip = true          # Strip symbols from binary
-overflow-checks = false  # Disable overflow checks
-debug = false           # No debug info
-rpath = false           # Disable rpath
+opt-level = "z"       # Smallest possible file: it is copied for every simulated game
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+overflow-checks = false
+debug = false
+rpath = false
 
 [profile.release.package."*"]
-opt-level = "z"         # Apply size optimization to all dependencies
+opt-level = "z"

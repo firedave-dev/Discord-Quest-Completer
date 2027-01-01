@@ -8,19 +8,16 @@ export const EXECUTABLE_OS = {
     IOS: 'ios',
 } as const;
 
-/**
- * Identité de l'application et liens externes.
- * Centralisé ici pour n'avoir qu'un seul endroit à modifier.
- */
+/** Name of the application and external links. */
 export const APP = {
     name: 'Discord Quest Completer',
-    tagline: 'Terminez vos quêtes Discord sans installer les jeux',
+    tagline: 'Complete Discord quests without installing the games',
     author: 'firedave-dev',
     githubUrl: 'https://github.com/firedave-dev',
     repositoryUrl: 'https://github.com/firedave-dev/discord-quest-completer',
 } as const;
 
-/** Libellés lisibles des systèmes d'exploitation. */
+/** Names of the operating systems, as shown on screen. */
 export const OS_LABELS: Record<string, string> = {
     [EXECUTABLE_OS.WINDOWS]: 'Windows',
     [EXECUTABLE_OS.DARWIN]: 'macOS',

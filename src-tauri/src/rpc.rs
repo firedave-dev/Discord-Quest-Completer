@@ -1,14 +1,14 @@
 pub use discord_sdk as ds;
 pub use tokio;
 
-/// Application identifier for "Andy's Test App" used in the Discord SDK's
-/// examples.
+/// Open connection to the Discord application running on this computer.
 pub struct Client {
     pub discord: ds::Discord,
     pub wheel: ds::wheel::Wheel,
     pub user: ds::user::User,
 }
 
+/// Connects to Discord on behalf of the game `app_id`.
 pub async fn make_client(app_id: ds::AppId, subs: ds::Subscriptions) -> Client {
     println!("Creating Discord client with app ID: {}", app_id);
     let (wheel, handler) = ds::wheel::Wheel::new(Box::new(|err| {

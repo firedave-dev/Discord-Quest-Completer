@@ -2,6 +2,7 @@
 import { computed, inject } from 'vue';
 import { GameActionsKey, OS_LABELS } from '@/constants/constants';
 import { GameActionsProvider, type Game, type GameExecutable } from '@/types/types';
+import { useI18n } from '@/i18n';
 import { isSupportedExecutable, splitExecutableName, toPayloadExecutable } from '@/utils/executables';
 import IconPlay from './IconPlay.vue';
 import IconStop from './IconStop.vue';
@@ -15,6 +16,8 @@ const emit = defineEmits<{
     stop: [{ game: Game, executable: GameExecutable }]
     install_and_play: [{ game: Game, executable: GameExecutable }]
 }>();
+
+const { t } = useI18n();
 
 const gameActions = inject<GameActionsProvider>(GameActionsKey);
 
@@ -32,7 +35,7 @@ function handleLaunch(executable: GameExecutable) {
         return;
     }
 
-    // Le faux exécutable doit exister avant d'être lancé.
+    // The simulation file must be created before it can be started.
     if (!gameActions?.isGameExecutableInstalled(executable)) {
         emit('install_and_play', payload);
     } else {
@@ -44,7 +47,7 @@ function handleLaunch(executable: GameExecutable) {
 <template>
     <div class="space-y-2">
         <p v-if="filteredExecutables.length === 0" class="rounded-app bg-panel-soft px-3 py-4 text-center text-sm text-muted">
-            Aucun exécutable compatible Windows pour ce jeu.
+            {{ t.executables.none }}
         </p>
 
         <div
@@ -54,7 +57,7 @@ function handleLaunch(executable: GameExecutable) {
         >
             <span class="pill pill-neutral shrink-0">{{ osLabel(executable.os) }}</span>
 
-            <!-- Chemin de l'exécutable : défile horizontalement s'il est trop long. -->
+            <!-- Path of the executable; scrolls sideways when it is too long. -->
             <div class="min-w-0 flex-1 overflow-hidden">
                 <div class="fade-right scrollbar-none flex flex-nowrap gap-1 overflow-x-auto pr-3">
                     <span
@@ -73,7 +76,7 @@ function handleLaunch(executable: GameExecutable) {
                 @click="handleLaunch(executable)"
             >
                 <component :is="gameActions?.isExecutableRunning(executable) ? IconStop : IconPlay" class="h-3 w-3" />
-                {{ gameActions?.isExecutableRunning(executable) ? 'Arrêter' : 'Lancer' }}
+                {{ gameActions?.isExecutableRunning(executable) ? t.executables.stop : t.executables.start }}
             </button>
         </div>
     </div>

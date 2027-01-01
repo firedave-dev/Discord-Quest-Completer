@@ -8,17 +8,11 @@ export const ThemeMode = {
 } as const
 export type ThemeMode = typeof ThemeMode[keyof typeof ThemeMode]
 
-export const THEME_LABELS: Record<ThemeMode, string> = {
-    system: 'Système',
-    light: 'Clair',
-    dark: 'Sombre',
-}
-
 /**
- * Gère l'apparence de l'application (clair / sombre / système).
- * Le mode choisi est écrit sur `<html data-theme="...">` et retenu entre
- * deux lancements ; en mode « système » l'attribut est retiré et c'est la
- * préférence du système d'exploitation qui s'applique.
+ * Appearance of the application: light, dark, or same as Windows.
+ *
+ * The choice is remembered between two launches. It is written on the page as
+ * `<html data-theme="...">`; without this attribute, the stylesheet follows Windows.
  */
 export const useTheme = createGlobalState(() => {
     const mode = useStorage<ThemeMode>('dqc:theme', ThemeMode.SYSTEM)
@@ -32,7 +26,7 @@ export const useTheme = createGlobalState(() => {
         }
     })
 
-    /** Fait défiler les modes : Système → Clair → Sombre → Système. */
+    /** Switches to the next mode: system, light, dark, then system again. */
     function cycleTheme() {
         mode.value =
             mode.value === ThemeMode.SYSTEM ? ThemeMode.LIGHT

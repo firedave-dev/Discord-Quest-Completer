@@ -4,6 +4,8 @@ import { onClickOutside, refDebounced } from '@vueuse/core';
 import { useFuse, UseFuseOptions } from '@vueuse/integrations/useFuse';
 import Fuse from 'fuse.js';
 import type { Game } from '@/types/types';
+import { useI18n } from '@/i18n';
+import GameArt from './GameArt.vue';
 import IconSearch from './IconSearch.vue';
 import IconRefresh from './IconRefresh.vue';
 import IconPlus from './IconPlus.vue';
@@ -11,9 +13,9 @@ import IconSpinner from './IconSpinner.vue';
 import IconVerified from './IconVerified.vue';
 
 const props = defineProps<{
-    /** Catalogue complet des jeux détectables par Discord. */
+    /** All the games Discord can detect. */
     games: Game[];
-    /** Identifiants des jeux déjà présents dans la liste de l'utilisateur. */
+    /** Identifiers of the games already in the user's list. */
     addedIds: string[];
     isLoading: boolean;
 }>();
@@ -23,6 +25,8 @@ const emit = defineEmits<{
     refresh: [];
 }>();
 
+const { t } = useI18n();
+
 const searchQuery = shallowRef('');
 const debouncedSearchQuery = refDebounced(searchQuery, 250);
 const isOpen = ref(false);
@@ -30,12 +34,12 @@ const isOpen = ref(false);
 const containerRef = useTemplateRef<HTMLElement>('containerRef');
 onClickOutside(containerRef, () => { isOpen.value = false; });
 
-// Certains titres contiennent ©, ™ ou ® : on les ignore pour ne pas gêner la recherche.
+// The symbols ©, ™ and ® found in some titles are ignored by the search.
 const IGNORED_SYMBOLS_REGEX = /[\u00A9\u2122\u00AE]/g;
 
 const fuseOptions = computed<UseFuseOptions<Game>>(() => ({
     fuseOptions: {
-        // Le nom prime, puis les alias, et enfin les exécutables.
+        // The name matters most, then the other names, then the executables.
         keys: [
             { name: 'name', weight: 0.7 },
             { name: 'aliases', weight: 0.2 },
@@ -46,7 +50,7 @@ const fuseOptions = computed<UseFuseOptions<Game>>(() => ({
             return typeof value === 'string' ? value.replace(IGNORED_SYMBOLS_REGEX, '') : value;
         },
         isCaseSensitive: false,
-        // 0 = correspondance parfaite, 1 = aucune correspondance.
+        // 0 only accepts an exact match, 1 accepts anything.
         threshold: 0.5,
         includeScore: true,
         includeMatches: false,
@@ -70,7 +74,7 @@ function addGame(game: Game) {
     searchQuery.value = '';
 }
 
-/** Aperçu court des exécutables surveillés par Discord. */
+/** First three executables of the game, shown under its name. */
 function executablePreview(game: Game) {
     return game.executables
         .slice(0, 3)
@@ -88,7 +92,7 @@ function executablePreview(game: Game) {
                     v-model="searchQuery"
                     type="search"
                     class="input pl-9"
-                    placeholder="Rechercher un jeu vérifié par Discord…"
+                    :placeholder="t.search.placeholder"
                     @focus="isOpen = true"
                 />
             </div>
@@ -96,16 +100,16 @@ function executablePreview(game: Game) {
             <button
                 class="btn btn-secondary"
                 :disabled="isLoading"
-                title="Récupérer la liste des jeux la plus récente"
+                :title="t.search.refreshHint"
                 @click="emit('refresh')"
             >
                 <IconSpinner v-if="isLoading" class="h-4 w-4" />
                 <IconRefresh v-else class="h-4 w-4" />
-                <span class="hidden sm:inline">Actualiser</span>
+                <span class="hidden sm:inline">{{ t.search.refresh }}</span>
             </button>
         </div>
 
-        <!-- Résultats de recherche -->
+        <!-- Search results -->
         <Transition
             enter-active-class="transition duration-150 ease-out"
             enter-from-class="opacity-0 -translate-y-1"
@@ -124,6 +128,7 @@ function executablePreview(game: Game) {
                         :disabled="isAlreadyAdded(result.item)"
                         @click="addGame(result.item)"
                     >
+                        <GameArt :game="result.item" class="h-10 w-10" />
                         <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-1.5">
                                 <span class="truncate text-sm font-medium text-fg">{{ result.item.name }}</span>
@@ -134,20 +139,20 @@ function executablePreview(game: Game) {
                             </div>
                         </div>
 
-                        <span v-if="isAlreadyAdded(result.item)" class="pill pill-success shrink-0">Ajouté</span>
+                        <span v-if="isAlreadyAdded(result.item)" class="pill pill-success shrink-0">{{ t.search.added }}</span>
                         <span v-else class="pill pill-brand shrink-0">
                             <IconPlus class="h-3.5 w-3.5" />
-                            Ajouter
+                            {{ t.search.add }}
                         </span>
                     </button>
                 </template>
 
                 <p v-else-if="hasQuery" class="px-3 py-6 text-center text-sm text-muted">
-                    Aucun jeu ne correspond à « {{ debouncedSearchQuery }} ».
+                    {{ t.search.noResult(debouncedSearchQuery) }}
                 </p>
 
                 <p v-else class="px-3 py-6 text-center text-sm text-muted">
-                    Saisissez le nom d'un jeu pour l'ajouter à votre liste.
+                    {{ t.search.empty }}
                 </p>
             </div>
         </Transition>

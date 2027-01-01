@@ -3,30 +3,31 @@ import { createGlobalState, tryOnMounted, useAsyncState } from '@vueuse/core';
 import { ref } from 'vue';
 import { message } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
+import { useI18n } from '@/i18n';
 import { useGlobalState } from './app-state';
 
 /**
- * Récupère la liste des jeux détectables par Discord.
+ * List of the games Discord can detect.
  *
- * Trois sources sont utilisées, dans cet ordre :
- *   1. le miroir GitHub Pages (rapide et stable) ;
- *   2. l'API Discord ;
- *   3. la copie embarquée dans l'application (secours hors ligne).
+ * Three sources are tried, in this order:
+ *   1. the GitHub mirror;
+ *   2. the Discord API;
+ *   3. the copy shipped with the application.
  *
- * État global : le catalogue n'est récupéré qu'une fois et reste partagé entre
- * l'accueil et la rotation automatique.
+ * The list is downloaded once and shared by the Home and Rotation pages.
  */
 export const useFetchGameList = createGlobalState(() => {
     const { addLog } = useGlobalState();
+    const { t } = useI18n();
 
     async function fetchGameListGHMirror() {
-        addLog('Récupération de la liste des jeux depuis le miroir GitHub…');
+        addLog(t.value.events.fetchingMirror);
         const response = await invoke('fetch_gamelist_gh_mirror');
         return response as Game[] | unknown[] | undefined;
     }
 
     async function fetchGameListFromDiscord() {
-        addLog('Récupération de la liste des jeux directement depuis Discord…');
+        addLog(t.value.events.fetchingDiscord);
         const response = await invoke('fetch_gamelist_from_discord');
         return response as Game[] | unknown[] | undefined;
     }
@@ -60,7 +61,7 @@ export const useFetchGameList = createGlobalState(() => {
         execute: executeBundled,
         isLoading: isLoadingBundled
     } = useAsyncState(() => {
-        addLog('Chargement de la liste embarquée (secours)…');
+        addLog(t.value.events.loadingBundled);
         return import('../assets/gamelist.json').then(res => res.default);
     }, [], {
         immediate: false,
@@ -84,30 +85,29 @@ export const useFetchGameList = createGlobalState(() => {
         try {
             await Promise.all([executeGH(), executeBundled()]);
         } catch {
-            addLog('error', 'Impossible de lancer la récupération (miroir GitHub ou liste embarquée).');
+            addLog('error', t.value.events.fetchNotStarted);
         }
 
         if (errorGH.value) {
-            fetchError.value = 'Le miroir GitHub est injoignable.';
-            addLog('error', 'Échec de la récupération depuis le miroir GitHub.');
+            fetchError.value = t.value.updateAlert.mirrorDown;
+            addLog('error', t.value.events.mirrorFailed);
 
             await executeDiscord();
             if (errorDiscord.value) {
-                fetchError.value = 'Discord et le miroir GitHub sont injoignables.';
-                addLog('error', 'Échec de la récupération depuis Discord.');
+                fetchError.value = t.value.updateAlert.allDown;
+                addLog('error', t.value.events.discordFailed);
             }
         }
 
-        // La liste embarquée est le dernier recours : on se contente de tracer l'erreur.
         if (errorBundled.value) {
-            addLog('error', 'Échec du chargement de la liste embarquée.');
+            addLog('error', t.value.events.bundledFailed);
         }
 
         if (fetchError.value) {
             await message(
-                `${fetchError.value}\n\nLa dernière liste connue est utilisée à la place.`,
+                `${fetchError.value}\n\n${t.value.updateAlert.fallback}`,
                 {
-                    title: 'Mise à jour de la liste des jeux',
+                    title: t.value.updateAlert.title,
                     kind: 'error',
                     buttons: { ok: 'OK' },
                 }
@@ -116,14 +116,13 @@ export const useFetchGameList = createGlobalState(() => {
 
         if (gameListGHMirror.value && gameListGHMirror.value?.length > 0 && isValidGameList(gameListGHMirror.value)) {
             gameDB.value = gameListGHMirror.value as Game[] || [];
-            addLog(`Liste du miroir GitHub utilisée (${gameListGHMirror.value.length} entrées).`);
+            addLog(t.value.events.usingMirror(gameListGHMirror.value.length));
         } else if (gameListFromDiscord.value && gameListFromDiscord.value?.length > 0 && isValidGameList(gameListFromDiscord.value)) {
             gameDB.value = gameListFromDiscord.value as Game[] || [];
-            addLog(`Liste de Discord utilisée (${gameListFromDiscord.value.length} entrées).`);
+            addLog(t.value.events.usingDiscord(gameListFromDiscord.value.length));
         } else {
-            // La liste embarquée est toujours disponible.
             gameDB.value = bundledGameList.value;
-            addLog(`Liste embarquée utilisée (${bundledGameList.value.length} entrées).`);
+            addLog(t.value.events.usingBundled(bundledGameList.value.length));
         }
 
         allFetchDone.value = true;

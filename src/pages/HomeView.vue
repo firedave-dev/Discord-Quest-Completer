@@ -8,7 +8,9 @@ import { useFetchGameList } from '@/composables/fetch-gamelist';
 import { useGameLibrary } from '@/composables/game-library';
 import { createFakeGame, formatError, startFakeGame, stopFakeGame } from '@/composables/game-runner';
 import { useGlobalState } from '@/composables/app-state';
+import { useI18n } from '@/i18n';
 import GameSearch from '@/components/GameSearch.vue';
+import GameArt from '@/components/GameArt.vue';
 import GameExecutables from '@/components/GameExecutables.vue';
 import AppDialog from '@/components/AppDialog.vue';
 import IconVerified from '@/components/IconVerified.vue';
@@ -27,18 +29,12 @@ const {
 } = useFetchGameList();
 
 const { addLog } = useGlobalState();
+const { t, locale } = useI18n();
 
 const isFetching = computed(() => isLoadingGH.value || isLoadingDiscord.value || isLoadingBundled.value);
 
-/** Guide affiché tant qu'aucun jeu n'est sélectionné. */
-const startSteps = [
-    'Recherchez un jeu vérifié par Discord et ajoutez-le à votre liste.',
-    'Sélectionnez-le dans la colonne de gauche.',
-    'Lancez un exécutable, puis laissez-le tourner le temps requis par la quête.',
-];
-
 /* ------------------------------------------------------------------ */
-/* Boites de dialogue                                                  */
+/* Dialogs                                                             */
 /* ------------------------------------------------------------------ */
 const dialogKey = ref<DialogKey>('none');
 const isDialogOpen = computed(() => dialogKey.value !== 'none');
@@ -52,10 +48,8 @@ function hideDialog() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Liste des jeux selectionnes                                         */
+/* My list                                                             */
 /* ------------------------------------------------------------------ */
-// Etat global : l'onglet Rotation manipule les memes objets, un jeu qu'elle
-// lance apparait donc « en cours » ici aussi.
 const {
     gameList,
     selectedGame,
@@ -69,7 +63,7 @@ const {
 const currentlyPlaying = ref<string | null>(null);
 
 /* ------------------------------------------------------------------ */
-/* Etat d'un jeu / d'un executable                                     */
+/* State of a game and of its executables                              */
 /* ------------------------------------------------------------------ */
 function canPlayGame(game: Game | null) {
     if (!game) return false;
@@ -89,7 +83,7 @@ function isGameExecutableInstalled(executable: GameExecutable) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Actions : creation du faux jeu, lancement, arret                    */
+/* Creating, starting and stopping a simulated game                    */
 /* ------------------------------------------------------------------ */
 async function createDummyGame(game: Game | null, executable: GameExecutable) {
     if (!game) return;
@@ -99,7 +93,7 @@ async function createDummyGame(game: Game | null, executable: GameExecutable) {
 
     if (gameToInstall && executableItem) {
         await createFakeGame(gameToInstall, executable);
-        addLog(`Faux exécutable créé pour : ${gameToInstall.name}`);
+        addLog(t.value.events.gameCreated(gameToInstall.name));
         gameToInstall.is_installed = true;
         executableItem.is_installed = true;
         return true;
@@ -114,10 +108,10 @@ async function installAndPlay({ game, executable }: { game: Game, executable: Ga
         if (gameCreated) {
             await playGame({ game, executable });
         } else {
-            addLog('error', 'Échec de la création du faux jeu.');
+            addLog('error', t.value.events.createFailed);
         }
     } catch (error) {
-        addLog('error', `Échec de la création du faux jeu : ${formatError(error)}`);
+        addLog('error', t.value.events.createFailedWith(formatError(error)));
     }
 }
 
@@ -125,7 +119,7 @@ async function playGame({ game, executable }: { game: Game, executable: GameExec
     if (!game) return;
 
     try {
-        addLog(`Lancement de : ${game.name} (${executable.name})`);
+        addLog(t.value.events.starting(game.name, executable.name));
         currentlyPlaying.value = game.id;
 
         const gameToPlay = gameList.value.find(g => g.uid === game.uid);
@@ -138,7 +132,7 @@ async function playGame({ game, executable }: { game: Game, executable: GameExec
         }
     } catch (error) {
         currentlyPlaying.value = null;
-        addLog('error', `Échec du lancement du jeu : ${formatError(error)}`);
+        addLog('error', t.value.events.startFailed(formatError(error)));
     }
 }
 
@@ -153,12 +147,12 @@ async function stopPlaying({ game, executable }: { game: Game, executable: GameE
     if (gameToStop && executableItem) {
         try {
             await stopFakeGame(executable);
-            addLog(`Processus arrêté : ${game.name} (${executable.name})`);
+            addLog(t.value.events.stopped(game.name, executable.name));
         } catch (error) {
-            addLog('error', `Échec de l'arrêt du processus : ${formatError(error)}`);
+            addLog('error', t.value.events.stopFailed(formatError(error)));
         } finally {
-            // L'état est réinitialisé même en cas d'échec : le processus a pu
-            // être fermé en dehors de l'application.
+            // Stopping also fails when the user already closed the window: in
+            // both cases, the game is no longer running.
             gameToStop.is_running = false;
             executableItem.is_running = false;
         }
@@ -175,7 +169,7 @@ const showAdvanced = ref(false);
 async function handleTestRPC(game: Game | null) {
     if (isConnectedToRPC.value || isConnecting.value) {
         emitTauriEvent('event_disconnect');
-        addLog('Déconnexion de la passerelle Discord.');
+        addLog(t.value.events.rpcDisconnected);
 
         isConnectedToRPC.value = false;
         isConnecting.value = false;
@@ -200,7 +194,7 @@ async function continueRPCRisk(game: Game | null) {
     if (!gameToTest) return;
 
     isConnecting.value = true;
-    addLog(`Connexion à la passerelle Discord pour : ${gameToTest.name}`);
+    addLog(t.value.events.rpcConnecting(gameToTest.name));
 
     try {
         await invoke('connect_to_discord_rpc_3', {
@@ -211,7 +205,7 @@ async function continueRPCRisk(game: Game | null) {
         gameToTest.is_running = true;
         currentlyPlaying.value = gameToTest.id;
     } catch (error) {
-        addLog('error', `Échec de la connexion RPC : ${formatError(error)}`);
+        addLog('error', t.value.events.rpcFailed(formatError(error)));
     } finally {
         isConnecting.value = false;
     }
@@ -227,7 +221,7 @@ provide<GameActionsProvider>(GameActionsKey, {
 
 <template>
     <div class="mx-auto max-w-6xl px-5 py-6">
-        <!-- Recherche -->
+        <!-- Search -->
         <GameSearch
             :games="gameDB"
             :added-ids="addedGameIds"
@@ -238,22 +232,22 @@ provide<GameActionsProvider>(GameActionsKey, {
 
         <p class="mt-2 flex items-center gap-1.5 px-1 text-xs text-subtle">
             <IconSpinner v-if="isFetching" class="h-3 w-3" />
-            <span v-if="isFetching">Mise à jour du catalogue de jeux…</span>
-            <span v-else>{{ gameDB.length.toLocaleString('fr-FR') }} jeux vérifiés disponibles</span>
+            <span v-if="isFetching">{{ t.home.updatingCatalogue }}</span>
+            <span v-else>{{ t.home.gamesAvailable(gameDB.length.toLocaleString(locale)) }}</span>
         </p>
 
         <div class="mt-5 grid items-start gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
-            <!-- Colonne gauche : jeux ajoutés -->
+            <!-- Left column: my list -->
             <section class="card overflow-hidden">
                 <div class="card-header">
-                    <h2 class="card-title">Ma liste</h2>
+                    <h2 class="card-title">{{ t.home.myList }}</h2>
                     <span class="pill pill-neutral">{{ gameList.length }}</span>
                 </div>
 
                 <div v-if="gameList.length === 0" class="px-4 py-10 text-center">
                     <IconGamepad class="mx-auto h-8 w-8 text-subtle" />
-                    <p class="mt-3 text-sm text-muted">Votre liste est vide.</p>
-                    <p class="mt-1 text-xs text-subtle">Ajoutez un jeu depuis la barre de recherche.</p>
+                    <p class="mt-3 text-sm text-muted">{{ t.home.emptyList }}</p>
+                    <p class="mt-1 text-xs text-subtle">{{ t.home.emptyListHint }}</p>
                 </div>
 
                 <ul v-else class="max-h-[60vh] overflow-y-auto p-2">
@@ -265,6 +259,7 @@ provide<GameActionsProvider>(GameActionsKey, {
                                 : 'border-transparent hover:bg-panel-hover'"
                             @click="selectGame(game)"
                         >
+                            <GameArt :game="game" class="h-9 w-9" />
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5">
                                     <span class="truncate text-sm font-medium">{{ game.name }}</span>
@@ -272,14 +267,14 @@ provide<GameActionsProvider>(GameActionsKey, {
                                 </div>
                                 <span v-if="game.is_running" class="mt-1 inline-flex items-center gap-1.5 text-xs text-success">
                                     <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-success"></span>
-                                    En cours
+                                    {{ t.home.running }}
                                 </span>
                             </div>
 
                             <button
                                 v-if="!game.is_running"
                                 class="btn btn-ghost btn-icon h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100 hover:text-danger"
-                                title="Retirer de la liste"
+                                :title="t.home.removeFromList"
                                 @click.stop="removeGameFromList(game)"
                             >
                                 <IconTrash class="h-4 w-4" />
@@ -289,25 +284,26 @@ provide<GameActionsProvider>(GameActionsKey, {
                 </ul>
             </section>
 
-            <!-- Colonne droite : détail et actions -->
+            <!-- Right column: selected game -->
             <section class="card overflow-hidden">
                 <template v-if="selectedGame">
                     <div class="card-header">
-                        <div class="min-w-0">
-                            <h2 class="truncate text-sm font-semibold">{{ selectedGame.name }}</h2>
+                        <GameArt :game="selectedGame" :resolution="256" class="h-20 w-20 rounded-app text-2xl" />
+                        <div class="min-w-0 flex-1">
+                            <h2 class="truncate text-base font-semibold">{{ selectedGame.name }}</h2>
                             <p class="mono mt-0.5 text-subtle">ID {{ selectedGame.id }}</p>
                         </div>
                         <span v-if="selectedGame.is_running" class="pill pill-success shrink-0">
                             <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-success"></span>
-                            En cours
+                            {{ t.home.running }}
                         </span>
-                        <span v-else class="pill pill-neutral shrink-0">À l'arrêt</span>
+                        <span v-else class="pill pill-neutral shrink-0">{{ t.home.stopped }}</span>
                     </div>
 
                     <div class="space-y-5 p-4">
                         <div>
                             <h3 class="mb-2 text-xs font-semibold tracking-wider text-subtle uppercase">
-                                Exécutables détectés par Discord
+                                {{ t.home.executables }}
                             </h3>
                             <GameExecutables
                                 :game="selectedGame"
@@ -319,7 +315,7 @@ provide<GameActionsProvider>(GameActionsKey, {
 
                         <div v-if="selectedGame.aliases?.length">
                             <h3 class="mb-2 text-xs font-semibold tracking-wider text-subtle uppercase">
-                                Autres noms
+                                {{ t.home.otherNames }}
                             </h3>
                             <div class="flex flex-wrap gap-1.5">
                                 <span v-for="alias in selectedGame.aliases" :key="alias" class="pill pill-neutral mono">
@@ -328,45 +324,44 @@ provide<GameActionsProvider>(GameActionsKey, {
                             </div>
                         </div>
 
-                        <!-- Options avancées -->
+                        <!-- Advanced options -->
                         <div class="border-t border-line pt-4">
                             <button
                                 class="flex w-full items-center justify-between text-xs font-semibold tracking-wider text-subtle uppercase transition-colors hover:text-fg"
                                 @click="showAdvanced = !showAdvanced"
                             >
-                                Options avancées
+                                {{ t.home.advanced }}
                                 <span class="text-base leading-none">{{ showAdvanced ? '−' : '+' }}</span>
                             </button>
 
                             <div v-if="showAdvanced" class="mt-3 rounded-app border border-line bg-panel-soft p-3">
-                                <p class="text-sm font-medium">Rich Presence Discord</p>
+                                <p class="text-sm font-medium">{{ t.home.richPresence }}</p>
                                 <p class="mt-1 text-xs text-muted">
-                                    Affiche le jeu sur votre profil sans lancer de processus.
-                                    Fonctionnalité expérimentale : elle ne valide pas les quêtes.
+                                    {{ t.home.richPresenceHint }}
                                 </p>
                                 <button
                                     class="btn mt-3 w-full"
                                     :class="isConnecting || isConnectedToRPC ? 'btn-danger' : 'btn-secondary'"
                                     @click="handleTestRPC(selectedGame)"
                                 >
-                                    {{ isConnecting || isConnectedToRPC ? 'Se déconnecter de Discord' : 'Connecter le Rich Presence' }}
+                                    {{ isConnecting || isConnectedToRPC ? t.home.richPresenceDisconnect : t.home.richPresenceConnect }}
                                 </button>
                             </div>
                         </div>
                     </div>
                 </template>
 
-                <!-- Aucun jeu sélectionné : guide de démarrage -->
+                <!-- No game selected: getting started -->
                 <div v-else class="px-6 py-12">
                     <div class="mx-auto max-w-sm text-center">
                         <IconGamepad class="mx-auto h-10 w-10 text-subtle" />
-                        <h2 class="mt-4 text-base font-semibold">Aucun jeu sélectionné</h2>
-                        <p class="mt-1 text-sm text-muted">Trois étapes suffisent pour démarrer.</p>
+                        <h2 class="mt-4 text-base font-semibold">{{ t.home.noGameSelected }}</h2>
+                        <p class="mt-1 text-sm text-muted">{{ t.home.noGameSelectedHint }}</p>
                     </div>
 
                     <ol class="mx-auto mt-6 max-w-sm space-y-3">
                         <li
-                            v-for="(step, index) in startSteps"
+                            v-for="(step, index) in t.home.steps"
                             :key="index"
                             class="flex gap-3"
                         >
@@ -378,48 +373,46 @@ provide<GameActionsProvider>(GameActionsKey, {
                     </ol>
                 </div>
 
-                <!-- Bandeau d'état -->
+                <!-- What Discord is showing -->
                 <div class="border-t border-line bg-panel-soft px-4 py-3">
                     <p v-if="runningGame" class="flex items-center gap-2 text-xs text-muted">
                         <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-success"></span>
-                        Discord devrait afficher <strong class="font-medium text-fg">{{ runningGame.name }}</strong> sur votre profil.
+                        <span>
+                            {{ t.home.statusBefore }}
+                            <strong class="font-medium text-fg">{{ runningGame.name }}</strong>
+                            {{ t.home.statusAfter }}
+                        </span>
                     </p>
                     <p v-else class="text-xs text-subtle">
-                        Aucune activité en cours. Vérifiez votre profil Discord après le lancement d'un jeu.
+                        {{ t.home.statusIdle }}
                     </p>
                 </div>
             </section>
         </div>
 
-        <!-- Dialogue : avertissement Rich Presence -->
+        <!-- Rich Presence warning -->
         <AppDialog
             :open="isDialogOpen && dialogKey === 'rpc_message_1'"
-            title="Fonctionnalité expérimentale"
+            :title="t.dialogs.experimentalTitle"
             @close="hideDialog"
         >
-            <p>
-                Cette option simule une activité en envoyant un signal RPC avec l'identifiant
-                d'un vrai jeu, au lieu de laisser Discord détecter un processus réellement en cours.
-            </p>
-            <p>
-                Discord peut considérer ce comportement comme du « self-botting » et signaler
-                votre compte. Cette option ne valide par ailleurs pas les quêtes.
-            </p>
+            <p>{{ t.dialogs.experimentalBody }}</p>
+            <p>{{ t.dialogs.experimentalRisk }}</p>
             <template #actions>
-                <button class="btn btn-secondary" @click="hideDialog">Annuler</button>
-                <button class="btn btn-primary" @click="continueRPCRisk(selectedGame)">Continuer malgré tout</button>
+                <button class="btn btn-secondary" @click="hideDialog">{{ t.dialogs.cancel }}</button>
+                <button class="btn btn-primary" @click="continueRPCRisk(selectedGame)">{{ t.dialogs.continueAnyway }}</button>
             </template>
         </AppDialog>
 
-        <!-- Dialogue : aucun jeu sélectionné -->
+        <!-- No game selected -->
         <AppDialog
             :open="isDialogOpen && dialogKey === 'no_game_selected'"
-            title="Aucun jeu sélectionné"
+            :title="t.home.noGameSelected"
             @close="hideDialog"
         >
-            <p>Sélectionnez d'abord un jeu dans votre liste, à gauche.</p>
+            <p>{{ t.dialogs.noGameSelectedBody }}</p>
             <template #actions>
-                <button class="btn btn-primary" @click="hideDialog">J'ai compris</button>
+                <button class="btn btn-primary" @click="hideDialog">{{ t.dialogs.understood }}</button>
             </template>
         </AppDialog>
     </div>

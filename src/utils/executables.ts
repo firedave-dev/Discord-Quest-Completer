@@ -2,39 +2,34 @@ import { path } from '@tauri-apps/api';
 import { EXECUTABLE_OS } from '@/constants/constants';
 import type { Game, GameExecutable } from '@/types/types';
 
-/**
- * Séparateurs de segments utilisés par la liste Discord : `foundation/foundation.exe`.
- * Certaines entrées utilisent l'antislash Windows, d'où la classe de caractères.
- */
+/** Discord separates folders with `/` (`foundation/foundation.exe`), sometimes with `\`. */
 const PATH_SEPARATORS = /[\\/]/;
 
 /**
- * Caractères que Windows refuse dans un nom de fichier.
+ * Characters that Windows does not allow in a file name.
  *
- * Discord préfixe certains exécutables d'un `>` (`>hl2.exe`, `>javaw.exe`) pour
- * signaler qu'il faut aussi observer le processus parent. On nettoie le nom au
- * lieu d'écarter l'entrée : sinon Minecraft, Half-Life 2, Team Fortress 2 et
- * Garry's Mod n'auraient aucun exécutable proposé.
+ * Discord puts a `>` in front of some executables (`>hl2.exe`, `>javaw.exe`).
+ * The character is removed rather than the whole entry: otherwise Minecraft,
+ * Half-Life 2 or Garry's Mod could not be started.
  */
 const ILLEGAL_CHARACTERS = /[<>:"|?*\x00-\x1f]/g;
 
-/** Rend un segment de chemin utilisable comme nom de dossier ou de fichier. */
+/** Turns one part of a path into a valid folder or file name. */
 function sanitizeSegment(segment: string) {
-    // Windows rejette aussi les espaces et points en fin de segment.
+    // Windows does not allow a name to end with a space or a dot either.
     return segment.replace(ILLEGAL_CHARACTERS, '').trim().replace(/[ .]+$/, '');
 }
 
-/** Découpe le nom d'un exécutable en segments (dossiers + fichier final). */
+/** Splits `folder/game.exe` into `['folder', 'game.exe']`. */
 export function toSegments(executable: GameExecutable) {
     return executable.name.split(PATH_SEPARATORS).map(sanitizeSegment).filter(Boolean);
 }
 
-/** Découpe le chemin de l'exécutable en segments lisibles (fil d'Ariane). */
+/** Same as `toSegments`, without the file extension, for display. */
 export function splitExecutableName(executable: GameExecutable) {
     const allSections = toSegments(executable);
 
     const last = allSections[allSections.length - 1];
-    // On retire l'extension ; s'il n'y en a pas, on garde le segment tel quel.
     const name = last?.split('.').slice(0, -1).join('.') || last;
     return [
         ...allSections.slice(0, -1),
@@ -42,34 +37,30 @@ export function splitExecutableName(executable: GameExecutable) {
     ];
 }
 
-/** Sous-dossier du faux jeu, relatif à `games/<app_id>/`. */
+/** Folder of the simulation file, inside `games/<app_id>/`. */
 export function getExecutablePath(executable: GameExecutable) {
     return toSegments(executable).slice(0, -1).join(path.sep());
 }
 
-/** Nom de fichier que portera le faux exécutable, et donc le processus. */
+/** Name of the simulation file. Discord recognises the game by this name. */
 export function getFilename(executable: GameExecutable) {
     return toSegments(executable).pop();
 }
 
-/**
- * Un exécutable est exploitable s'il vise Windows et s'il reste quelque chose
- * une fois les caractères interdits retirés.
- */
+/** Tells whether an executable can be simulated. Only Windows is supported. */
 export function isSupportedExecutable(executable: GameExecutable) {
-    // Linux et macOS ne sont pas encore pris en charge.
     if (executable.os === EXECUTABLE_OS.LINUX || executable.os === EXECUTABLE_OS.DARWIN) {
         return false;
     }
     return toSegments(executable).length > 0;
 }
 
-/** Exécutables Windows exploitables d'un jeu. */
+/** Executables of a game that can be simulated. */
 export function supportedExecutables(game: Game) {
     return game.executables?.filter(isSupportedExecutable) ?? [];
 }
 
-/** Complète l'exécutable avec les informations attendues par le backend Rust. */
+/** Adds the information the Rust side needs to create and start the file. */
 export function toPayloadExecutable(executable: GameExecutable): GameExecutable {
     return {
         ...executable,
@@ -80,10 +71,9 @@ export function toPayloadExecutable(executable: GameExecutable): GameExecutable 
 }
 
 /**
- * Exécutable retenu par défaut pour un jeu, utilisé par la rotation automatique.
+ * Executable used by the rotation, which does not ask the user to choose.
  *
- * Les lanceurs sont évités quand une alternative existe : ils démarrent souvent
- * un second processus côté Discord, ce qui rend la détection moins fiable.
+ * The game itself is preferred to its launcher, which Discord detects less reliably.
  */
 export function pickDefaultExecutable(game: Game): GameExecutable | null {
     const candidates = supportedExecutables(game);

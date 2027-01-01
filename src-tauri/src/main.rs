@@ -1,4 +1,4 @@
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
+// Without this line, Windows opens a console next to the application.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {

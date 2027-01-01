@@ -2,7 +2,6 @@
 import { useTemplateRef, watch } from 'vue';
 
 const props = defineProps<{
-    /** Contrôle l'ouverture de la boîte de dialogue. */
     open: boolean;
     title: string;
 }>();
@@ -26,7 +25,7 @@ watch(() => props.open, (isOpen) => {
 </script>
 
 <template>
-    <!-- `cancel` couvre la fermeture au clavier (Échap) pour garder l'état synchronisé. -->
+    <!-- `cancel` is sent when the user presses Escape. -->
     <dialog ref="dialogRef" class="app-dialog" @cancel.prevent="emit('close')" @close="emit('close')">
         <div class="w-[min(30rem,calc(100vw-3rem))] overflow-hidden rounded-app border border-line bg-panel text-fg">
             <header class="border-b border-line px-5 py-4">

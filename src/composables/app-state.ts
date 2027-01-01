@@ -4,19 +4,11 @@ import { computed, ComputedRef, ShallowRef, shallowRef, triggerRef } from 'vue'
 export const Pages = {
     HOME: 'home',
     ROTATION: 'rotation',
-    JOURNAL: 'journal',
+    LOG: 'log',
 } as const
 export type Pages = typeof Pages[keyof typeof Pages]
 
 export type LogType = 'info' | 'error' | 'warning' | 'debug'
-
-/** Libellés français affichés dans le journal. */
-export const LOG_LABELS: Record<LogType, string> = {
-    info: 'INFO',
-    error: 'ERREUR',
-    warning: 'AVERTISSEMENT',
-    debug: 'DÉBOGAGE',
-}
 
 export interface AppLogObject {
     type: LogType;
@@ -38,22 +30,20 @@ export interface UseGlobalStateReturn {
     clearLogs: () => void,
 }
 
-/** Nombre maximum d'entrées conservées dans le journal. */
+/** Number of lines kept in the activity log; the oldest ones are dropped. */
 const MAX_LOGS = 500
 
+/** Current page and activity log, shared by the whole application. */
 export const useGlobalState = createGlobalState(
   () => {
-    // état
     const page = shallowRef<Pages>(Pages.HOME)
 
     const logs = shallowRef<AppLogObject[]>([])
 
     const count = shallowRef(0)
 
-    // valeurs dérivées
     const doubleCount = computed(() => count.value * 2)
 
-    // actions
     function increment() {
       count.value++
     }
@@ -62,6 +52,7 @@ export const useGlobalState = createGlobalState(
       page.value = newPage
     }
 
+    /** `addLog('message')` writes an info line, `addLog('error', 'message')` an error. */
     function addLog(type: string | LogType, newLog?: string) {
       if (!newLog) {
         newLog = type;
@@ -70,12 +61,11 @@ export const useGlobalState = createGlobalState(
 
       logs.value.push({ type: type as LogType, message: `${newLog}`, timestamp: new Date() });
 
-      // On borne le journal pour éviter une croissance infinie en session longue.
       if (logs.value.length > MAX_LOGS) {
         logs.value.splice(0, logs.value.length - MAX_LOGS);
       }
 
-      // `logs` est une shallowRef : la mutation du tableau doit être signalée.
+      // Vue does not watch the content of the array: it has to be told to refresh.
       triggerRef(logs);
     }
 

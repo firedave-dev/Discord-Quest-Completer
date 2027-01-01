@@ -4,6 +4,7 @@ use std::{fmt::Error, io::ErrorKind, ops::Deref};
 use crate::rpc::{self, Client};
 use serde::Deserialize;
 
+/// Activity sent by the interface. Only `app_id` is required.
 #[derive(Deserialize)]
 pub struct ActivityParams {
     pub app_id: String,
@@ -14,6 +15,7 @@ pub struct ActivityParams {
     #[serde(rename = "largeImageText")]
     pub large_image_text: Option<String>,
     pub timestamp: Option<i64>,
+    /// 0: playing, 2: listening, 3: watching, 5: competing.
     pub activity_kind: Option<i32>,
 }
 
@@ -36,6 +38,7 @@ pub fn parse_activity_json(activity_json: &str) -> Result<ActivityParams, String
     })
 }
 
+/// Converts the activity sent by the interface into the format expected by Discord.
 pub fn create_activity(activity_json: String) -> Result<CreateActivityResult, String> {
     let activity: ActivityParams = parse_activity_json(&activity_json)?;
 
@@ -68,22 +71,18 @@ pub fn create_activity(activity_json: String) -> Result<CreateActivityResult, St
         }
     }
 
-    // details
     if !details.is_empty() {
         rp = rp.details(details);
     }
 
-    // state
     if !state.is_empty() {
         rp = rp.state(state);
     }
 
-    // timestamp
     if let Some(ts) = timestamp {
         rp = rp.start_timestamp(ts as i64);
     }
 
-    // large_image_key
     if !large_image_key.is_empty() {
         rp = rp
             .assets(rpc::ds::activity::Assets::default().large(&large_image_key, large_image_text));
@@ -95,6 +94,7 @@ pub fn create_activity(activity_json: String) -> Result<CreateActivityResult, St
     })
 }
 
+/// Connects to Discord and displays the activity on the profile.
 pub async fn set_activity(activity_json: String) -> Result<Client, String> {
     let activity_result: CreateActivityResult = create_activity(activity_json)?;
     let app_id: i64 = activity_result.app_id as i64;

@@ -1,17 +1,18 @@
 @import "tailwindcss";
 
 /* =========================================================================
-   Système de design — Discord Quest Completer
-   Palette inspirée de Discord (blurple), pensée pour les modes clair/sombre.
-   Les couleurs sémantiques sont exposées à Tailwind via @theme, ce qui permet
-   d'écrire `bg-panel`, `text-muted`, `border-line`… sans variantes `dark:`.
+   Colours and shared styles of the application.
+
+   Each colour has a light and a dark value, defined once below. Components use
+   the names (`bg-panel`, `text-muted`, `border-line`) and never need to know
+   which mode is active.
    ========================================================================= */
 
 @theme {
   --font-sans: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
   --font-mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, Consolas, monospace;
 
-  /* Surfaces et texte (résolus depuis les variables de thème ci-dessous) */
+  /* Backgrounds and text: the values come from the light and dark modes below */
   --color-bg: var(--app-bg);
   --color-panel: var(--app-panel);
   --color-panel-soft: var(--app-panel-soft);
@@ -22,7 +23,7 @@
   --color-muted: var(--app-muted);
   --color-subtle: var(--app-subtle);
 
-  /* Couleurs d'accentuation */
+  /* Accent colours */
   --color-brand: #5865f2;
   --color-brand-hover: #4752c4;
   --color-brand-soft: var(--app-brand-soft);
@@ -103,11 +104,11 @@
 
   body {
     @apply bg-bg text-fg font-sans antialiased;
-    /* L'application est une fenêtre de bureau : pas de sélection accidentelle. */
+    /* Like any desktop window, dragging the mouse does not select the text. */
     user-select: none;
   }
 
-  /* Le texte utile (identifiants, chemins) reste copiable. */
+  /* Except for the text worth copying. */
   code,
   kbd,
   .selectable {
@@ -124,7 +125,7 @@
     outline-offset: 2px;
   }
 
-  /* Barres de défilement discrètes */
+  /* Thin scrollbars */
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--app-line-strong) transparent;
@@ -148,7 +149,7 @@
 }
 
 @layer components {
-  /* ---- Boutons -------------------------------------------------------- */
+  /* ---- Buttons -------------------------------------------------------- */
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-app border border-transparent
            px-3.5 py-2 text-sm font-medium whitespace-nowrap
@@ -184,7 +185,7 @@
     @apply h-9 w-9 p-0;
   }
 
-  /* ---- Conteneurs ----------------------------------------------------- */
+  /* ---- Cards ---------------------------------------------------------- */
   .card {
     @apply rounded-app border border-line bg-panel;
     box-shadow: var(--app-shadow);
@@ -198,7 +199,7 @@
     @apply text-sm font-semibold tracking-wide text-fg;
   }
 
-  /* ---- Formulaires ---------------------------------------------------- */
+  /* ---- Input fields --------------------------------------------------- */
   .input {
     @apply w-full rounded-app border border-line bg-panel px-3 py-2.5 text-sm text-fg
            placeholder:text-subtle transition-colors;
@@ -209,7 +210,7 @@
     box-shadow: 0 0 0 3px var(--app-ring);
   }
 
-  /* ---- Étiquettes ----------------------------------------------------- */
+  /* ---- Labels --------------------------------------------------------- */
   .pill {
     @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium;
   }
@@ -232,7 +233,7 @@
 
   .mono {
     @apply font-mono text-[0.75rem];
-    /* Les identifiants et chemins doivent rester copiables. */
+    /* Used for identifiers and paths, which the user may want to copy. */
     user-select: text;
   }
 }

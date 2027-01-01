@@ -1,21 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useGameLibrary } from '@/composables/game-library';
 import {
-    formatCountdown,
-    formatDuration,
     ROTATION_LIMITS,
-    ROTATION_SOURCE_HINTS,
-    ROTATION_SOURCE_LABELS,
     RotationSource,
     useRotation,
     type RotationStep,
 } from '@/composables/rotation';
+import { useI18n } from '@/i18n';
+import { formatCountdown, formatDuration } from '@/utils/duration';
+import GameArt from '@/components/GameArt.vue';
+import NumberField from '@/components/NumberField.vue';
 import IconPlay from '@/components/IconPlay.vue';
 import IconStop from '@/components/IconStop.vue';
 import IconGamepad from '@/components/IconGamepad.vue';
 import IconVerified from '@/components/IconVerified.vue';
 
+const { t } = useI18n();
 const { gameList } = useGameLibrary();
 const {
     minMinutes,
@@ -45,14 +46,6 @@ const SOURCES = [
     RotationSource.RANDOM,
 ] as const;
 
-const STATUS_LABELS: Record<RotationStep['status'], string> = {
-    pending: 'En attente',
-    running: 'En cours',
-    done: 'Terminé',
-    failed: 'Échec',
-    skipped: 'Passé',
-};
-
 const STATUS_CLASSES: Record<RotationStep['status'], string> = {
     pending: 'pill-neutral',
     running: 'pill-success',
@@ -61,64 +54,46 @@ const STATUS_CLASSES: Record<RotationStep['status'], string> = {
     skipped: 'pill-neutral',
 };
 
-/** Résumé du cycle tel qu'il sera exécuté, affiché avant le démarrage. */
+/** Total time to expect with the current settings. */
 const summary = computed(() => {
-    const low = Math.min(minMinutes.value, maxMinutes.value);
-    const high = Math.max(minMinutes.value, maxMinutes.value);
+    const low = minMinutes.value;
+    const high = maxMinutes.value;
     const shortest = formatDuration(count.value * low * 60_000);
     const longest = formatDuration(count.value * high * 60_000);
     return low === high
-        ? `${count.value} jeu(x) × ${low} min, soit ${shortest} au total.`
-        : `${count.value} jeu(x) × ${low} à ${high} min, soit entre ${shortest} et ${longest} au total.`;
+        ? t.value.rotation.summaryFixed(count.value, low, shortest)
+        : t.value.rotation.summaryRange(count.value, low, high, shortest, longest);
 });
 
 const progressPercent = computed(() => `${Math.round(stepProgress.value * 100)}%`);
 
-/** Une valeur numérique saisie, ramenée dans ses bornes. */
-function clampInput(event: Event, min: number, max: number, fallback: number) {
-    const parsed = Number.parseInt((event.target as HTMLInputElement).value, 10);
-    if (Number.isNaN(parsed)) return fallback;
-    return Math.min(max, Math.max(min, parsed));
-}
-
-function onMinInput(event: Event) {
-    minMinutes.value = clampInput(event, ROTATION_LIMITS.minMinutes, ROTATION_LIMITS.maxMinutes, minMinutes.value);
-    if (maxMinutes.value < minMinutes.value) maxMinutes.value = minMinutes.value;
-}
-
-function onMaxInput(event: Event) {
-    maxMinutes.value = clampInput(event, ROTATION_LIMITS.minMinutes, ROTATION_LIMITS.maxMinutes, maxMinutes.value);
-    if (maxMinutes.value < minMinutes.value) minMinutes.value = maxMinutes.value;
-}
-
-function onCountInput(event: Event) {
-    count.value = clampInput(event, ROTATION_LIMITS.minCount, ROTATION_LIMITS.maxCount, count.value);
-}
+// The minimum can never exceed the maximum: changing one moves the other if needed.
+watch(minMinutes, min => { if (maxMinutes.value < min) maxMinutes.value = min; });
+watch(maxMinutes, max => { if (minMinutes.value > max) minMinutes.value = max; });
 </script>
 
 <template>
     <div class="mx-auto max-w-6xl px-5 py-6">
         <header class="mb-5">
-            <h1 class="text-lg font-semibold tracking-tight">Rotation automatique</h1>
+            <h1 class="text-lg font-semibold tracking-tight">{{ t.rotation.title }}</h1>
             <p class="mt-1 text-sm text-muted">
-                Enchaîne plusieurs jeux l'un après l'autre, chacun pendant une durée tirée au
-                hasard entre vos deux bornes. Un seul jeu tourne à la fois.
+                {{ t.rotation.intro }}
             </p>
         </header>
 
         <div class="grid items-start gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]">
-            <!-- Colonne gauche : reglages -->
+            <!-- Left column: settings -->
             <section class="card">
                 <div class="card-header">
-                    <h2 class="card-title">Réglages</h2>
-                    <span class="pill pill-neutral">{{ gameList.length }} dans ma liste</span>
+                    <h2 class="card-title">{{ t.rotation.settings }}</h2>
+                    <span class="pill pill-neutral">{{ t.rotation.inMyList(gameList.length) }}</span>
                 </div>
 
                 <div class="space-y-4 p-4">
-                    <!-- Source des jeux -->
+                    <!-- Which games -->
                     <fieldset :disabled="isRunning" class="space-y-1.5">
                         <legend class="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
-                            Quels jeux ?
+                            {{ t.rotation.whichGames }}
                         </legend>
                         <label
                             v-for="option in SOURCES"
@@ -128,62 +103,45 @@ function onCountInput(event: Event) {
                                 source === option ? 'border-brand/60 bg-brand-soft' : 'border-line hover:bg-panel-hover',
                                 isRunning ? 'cursor-not-allowed opacity-60' : '',
                             ]"
-                            :title="ROTATION_SOURCE_HINTS[option]"
+                            :title="t.rotation.sourceHints[option]"
                         >
                             <input v-model="source" type="radio" :value="option" class="accent-brand" />
-                            <span class="truncate text-sm font-medium">{{ ROTATION_SOURCE_LABELS[option] }}</span>
+                            <span class="truncate text-sm font-medium">{{ t.rotation.sources[option] }}</span>
                         </label>
-                        <!-- Seule l'option retenue est detaillee : le panneau doit tenir
-                             sans defilement a la hauteur de fenetre par defaut. -->
-                        <p class="px-1 pt-1 text-xs text-subtle">{{ ROTATION_SOURCE_HINTS[source] }}</p>
+                        <p class="px-1 pt-1 text-xs text-subtle">{{ t.rotation.sourceHints[source] }}</p>
                     </fieldset>
 
-                    <!-- Durees et nombre -->
+                    <!-- Times and number of games -->
                     <fieldset :disabled="isRunning">
                         <legend class="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
-                            Durées et nombre
+                            {{ t.rotation.timesAndCount }}
                         </legend>
 
                         <div class="grid grid-cols-3 gap-2">
-                            <label class="block">
-                                <span class="mb-1.5 block text-xs text-muted">Min. (min)</span>
-                                <input
-                                    class="input px-2.5 py-2"
-                                    type="number"
-                                    inputmode="numeric"
-                                    :min="ROTATION_LIMITS.minMinutes"
-                                    :max="ROTATION_LIMITS.maxMinutes"
-                                    :value="minMinutes"
-                                    @change="onMinInput"
-                                />
-                            </label>
-                            <label class="block">
-                                <span class="mb-1.5 block text-xs text-muted">Max. (min)</span>
-                                <input
-                                    class="input px-2.5 py-2"
-                                    type="number"
-                                    inputmode="numeric"
-                                    :min="ROTATION_LIMITS.minMinutes"
-                                    :max="ROTATION_LIMITS.maxMinutes"
-                                    :value="maxMinutes"
-                                    @change="onMaxInput"
-                                />
-                            </label>
-                            <label class="block">
-                                <span class="mb-1.5 block text-xs text-muted">Nb de jeux</span>
-                                <input
-                                    class="input px-2.5 py-2"
-                                    type="number"
-                                    inputmode="numeric"
-                                    :min="ROTATION_LIMITS.minCount"
-                                    :max="ROTATION_LIMITS.maxCount"
-                                    :value="count"
-                                    @change="onCountInput"
-                                />
-                            </label>
+                            <NumberField
+                                v-model="minMinutes"
+                                :label="t.rotation.min"
+                                :min="ROTATION_LIMITS.minMinutes"
+                                :max="ROTATION_LIMITS.maxMinutes"
+                            />
+                            <NumberField
+                                v-model="maxMinutes"
+                                :label="t.rotation.max"
+                                :min="ROTATION_LIMITS.minMinutes"
+                                :max="ROTATION_LIMITS.maxMinutes"
+                            />
+                            <NumberField
+                                v-model="count"
+                                :label="t.rotation.count"
+                                :min="ROTATION_LIMITS.minCount"
+                                :max="ROTATION_LIMITS.maxCount"
+                            />
                         </div>
 
-                        <p class="mt-2 text-xs text-subtle">{{ summary }}</p>
+                        <p class="mt-2 text-xs text-muted">{{ summary }}</p>
+                        <p class="mt-1 text-xs text-subtle">
+                            {{ t.rotation.limits(ROTATION_LIMITS.maxMinutes, ROTATION_LIMITS.maxCount) }}
+                        </p>
                     </fieldset>
 
                     <p v-if="error" class="rounded-app bg-danger-soft px-3 py-2 text-xs text-danger">
@@ -193,29 +151,30 @@ function onCountInput(event: Event) {
                     <div class="flex gap-2">
                         <button v-if="!isRunning" class="btn btn-primary flex-1" @click="start">
                             <IconPlay class="h-3.5 w-3.5" />
-                            Démarrer la rotation
+                            {{ t.rotation.start }}
                         </button>
                         <template v-else>
                             <button class="btn btn-danger flex-1" @click="stop">
                                 <IconStop class="h-3.5 w-3.5" />
-                                Arrêter
+                                {{ t.rotation.stop }}
                             </button>
-                            <button class="btn btn-secondary" title="Passer au jeu suivant" @click="skip">
-                                Passer
+                            <button class="btn btn-secondary" :title="t.rotation.skipHint" @click="skip">
+                                {{ t.rotation.skip }}
                             </button>
                         </template>
                     </div>
                 </div>
             </section>
 
-            <!-- Colonne droite : deroulement -->
+            <!-- Right column: progress -->
             <section class="space-y-5">
-                <!-- Etape en cours -->
+                <!-- Current game -->
                 <div v-if="isRunning && currentStep" class="card p-4">
-                    <div class="flex items-baseline justify-between gap-3">
-                        <div class="min-w-0">
+                    <div class="flex items-center gap-3">
+                        <GameArt :game="currentStep.game" :resolution="256" class="h-16 w-16 rounded-app text-xl" />
+                        <div class="min-w-0 flex-1">
                             <span class="text-xs font-medium text-muted">
-                                Jeu {{ currentIndex + 1 }} sur {{ steps.length }}
+                                {{ t.rotation.position(currentIndex + 1, steps.length) }}
                             </span>
                             <h2 class="mt-0.5 flex items-center gap-1.5 text-base font-semibold">
                                 <span class="truncate">{{ currentStep.game.name }}</span>
@@ -236,29 +195,28 @@ function onCountInput(event: Event) {
 
                     <dl class="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
                         <div class="flex gap-1.5">
-                            <dt>Durée de l'étape :</dt>
+                            <dt>{{ t.rotation.stepDuration }}</dt>
                             <dd class="text-fg">{{ formatDuration(currentStep.durationMs) }}</dd>
                         </div>
                         <div class="flex gap-1.5">
-                            <dt>Restant sur le cycle :</dt>
+                            <dt>{{ t.rotation.cycleRemaining }}</dt>
                             <dd class="text-fg">{{ formatDuration(totalRemainingMs) }}</dd>
                         </div>
                         <div v-if="nextStep" class="flex min-w-0 gap-1.5">
-                            <dt>Suivant :</dt>
+                            <dt>{{ t.rotation.next }}</dt>
                             <dd class="truncate text-fg">{{ nextStep.game.name }}</dd>
                         </div>
                     </dl>
 
                     <p class="mt-3 text-xs text-subtle">
-                        La fenêtre de simulation s'ouvre pour chaque jeu, puis se ferme
-                        automatiquement à la fin de son temps.
+                        {{ t.rotation.windowHint }}
                     </p>
                 </div>
 
-                <!-- File d'attente -->
+                <!-- Queue -->
                 <div class="card overflow-hidden">
                     <div class="card-header">
-                        <h2 class="card-title">File d'attente</h2>
+                        <h2 class="card-title">{{ t.rotation.queue }}</h2>
                         <div class="flex items-center gap-2">
                             <span v-if="steps.length" class="pill pill-neutral">
                                 {{ completedCount }} / {{ steps.length }}
@@ -268,16 +226,16 @@ function onCountInput(event: Event) {
                                 class="btn btn-ghost btn-sm"
                                 @click="reset"
                             >
-                                Effacer
+                                {{ t.rotation.clear }}
                             </button>
                         </div>
                     </div>
 
                     <div v-if="steps.length === 0" class="px-4 py-12 text-center">
                         <IconGamepad class="mx-auto h-8 w-8 text-subtle" />
-                        <p class="mt-3 text-sm text-muted">Aucune rotation en cours.</p>
+                        <p class="mt-3 text-sm text-muted">{{ t.rotation.noQueue }}</p>
                         <p class="mt-1 text-xs text-subtle">
-                            Réglez les durées à gauche, puis démarrez : la file s'affichera ici.
+                            {{ t.rotation.noQueueHint }}
                         </p>
                     </div>
 
@@ -291,6 +249,7 @@ function onCountInput(event: Event) {
                                 : 'border-transparent'"
                         >
                             <span class="mono w-6 shrink-0 text-right text-subtle">{{ index + 1 }}</span>
+                            <GameArt :game="step.game" class="h-9 w-9" />
 
                             <div class="min-w-0 flex-1">
                                 <span class="block truncate text-sm font-medium">{{ step.game.name }}</span>
@@ -299,7 +258,7 @@ function onCountInput(event: Event) {
 
                             <span class="shrink-0 text-xs text-muted">{{ formatDuration(step.durationMs) }}</span>
                             <span class="pill shrink-0" :class="STATUS_CLASSES[step.status]">
-                                {{ STATUS_LABELS[step.status] }}
+                                {{ t.rotation.status[step.status] }}
                             </span>
                         </li>
                     </ul>
@@ -308,7 +267,7 @@ function onCountInput(event: Event) {
                         v-if="steps.length && !isRunning"
                         class="border-t border-line px-4 py-2.5 text-xs text-subtle"
                     >
-                        Cycle planifié : {{ formatDuration(plannedTotalMs) }}.
+                        {{ t.rotation.plannedTotal(formatDuration(plannedTotalMs)) }}
                     </div>
                 </div>
             </section>

@@ -1,4 +1,9 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+//! Rust side of the application: everything the interface cannot do by itself,
+//! such as creating files, starting and stopping processes, or downloading the
+//! list of games.
+//!
+//! Each function marked `#[tauri::command]` can be called from the interface.
+
 use once_cell::sync::OnceCell;
 use std::env;
 use std::path::Path;
@@ -8,7 +13,7 @@ use tauri::{path::BaseDirectory, AppHandle, Emitter, Listener, Manager};
 mod rpc;
 mod runner;
 
-// Global static instance of the Discord client
+/// Connection to Discord used by Rich Presence, when there is one.
 static DISCORD_CLIENT: OnceCell<Mutex<Option<rpc::Client>>> = OnceCell::new();
 
 fn get_discord_client() -> &'static Mutex<Option<rpc::Client>> {
@@ -20,10 +25,10 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
-/// Identifiant d'application reduit a ce qui est sur dans un chemin.
+/// Keeps only the digits of a Discord identifier.
 ///
-/// Les identifiants Discord sont des entiers decimaux ; tout le reste est
-/// ecarte pour qu'une entree de catalogue ne puisse pas sortir du dossier.
+/// The identifier is used as a folder name. Without this check, a value such as
+/// `../../evil` would write outside the application folder.
 fn safe_app_id(app_id: &str) -> String {
     let cleaned: String = app_id.chars().filter(|c| c.is_ascii_digit()).collect();
     if cleaned.is_empty() {
@@ -33,18 +38,17 @@ fn safe_app_id(app_id: &str) -> String {
     }
 }
 
-/// Racine des faux jeux : `<dossier de l'executable>/games/<app_id>/`.
+/// Folder of a simulated game: `games/<app_id>/`, next to the application.
 fn game_root(app_id: &str) -> std::path::PathBuf {
     let exe_path: std::path::PathBuf = env::current_exe().unwrap_or_default();
     let exe_dir = exe_path.parent().unwrap_or_else(|| Path::new("")).to_path_buf();
     exe_dir.join("games").join(safe_app_id(app_id))
 }
 
-/// Rend un segment de chemin utilisable comme nom de dossier ou de fichier.
+/// Turns one part of a path into a valid Windows folder or file name.
 ///
-/// L'interface nettoie deja les noms fournis par Discord (certains portent un
-/// prefixe `>`), mais la commande reste appelable avec n'importe quelle entree :
-/// on refait le menage ici pour ne jamais construire de chemin invalide.
+/// The interface already does this, but the names come from the internet: they
+/// are checked again just before being used.
 fn sanitize_segment(segment: &str) -> String {
     segment
         .chars()
@@ -55,11 +59,9 @@ fn sanitize_segment(segment: &str) -> String {
         .to_string()
 }
 
-/// Decoupe un chemin relatif en segments surs.
+/// Splits a path into valid folder and file names.
 ///
-/// Les separateurs des deux styles sont acceptes ; les segments vides, `.`,
-/// `..` et les prefixes absolus sont ecartes pour que le resultat reste
-/// confine sous la racine du jeu.
+/// `..` is removed so that the path cannot leave the folder of the game.
 fn safe_segments(path: &str) -> Vec<String> {
     path.split(['/', '\\'])
         .map(sanitize_segment)
@@ -67,8 +69,8 @@ fn safe_segments(path: &str) -> Vec<String> {
         .collect()
 }
 
-/// Dossier contenant le faux executable, en tenant compte du sous-chemin
-/// fourni par la liste Discord (par exemple `foundation/foundation.exe`).
+/// Folder of the simulation file, including the one given by Discord
+/// (for example `foundation` in `foundation/foundation.exe`).
 fn game_folder(app_id: &str, path: &str) -> std::path::PathBuf {
     let mut folder = game_root(app_id);
     for segment in safe_segments(path) {
@@ -77,10 +79,9 @@ fn game_folder(app_id: &str, path: &str) -> std::path::PathBuf {
     folder
 }
 
-/// Chemin complet du faux executable.
+/// Full path of the simulation file.
 ///
-/// `create_fake_game` et `run_background_process` passent tous deux par ici :
-/// le fichier cree et le fichier lance ne peuvent pas diverger.
+/// Used both to create the file and to start it, so the two always match.
 fn game_executable_path(
     app_id: &str,
     path: &str,
@@ -89,7 +90,7 @@ fn game_executable_path(
     let mut full = game_folder(app_id, path);
     let segments = safe_segments(executable_name);
     if segments.is_empty() {
-        return Err(format!("nom d'executable inexploitable : {:?}", executable_name));
+        return Err(format!("unusable executable name: {:?}", executable_name));
     }
     for segment in segments {
         full.push(segment);
@@ -97,7 +98,7 @@ fn game_executable_path(
     Ok(full)
 }
 
-/// Fichiers d'illustration telecharges pour un jeu (facultatifs).
+/// Banner and icon of a game. These files are optional.
 fn game_banner_path(app_id: &str) -> std::path::PathBuf {
     game_root(app_id).join("banner.png")
 }
@@ -106,10 +107,10 @@ fn game_icon_path(app_id: &str) -> std::path::PathBuf {
     game_root(app_id).join("icon.png")
 }
 
-/// Telecharge un PNG du CDN Discord vers `destination`.
+/// Downloads an image from Discord and saves it to `destination`.
 ///
-/// Retourne `false` en cas d'echec : l'illustration est purement decorative,
-/// la fenetre de simulation sait s'afficher sans elle.
+/// Returns `false` if the image is not available. This is not an error: the
+/// simulation window can be displayed without it.
 async fn download_discord_art(
     app_id: &str,
     hash: &str,
@@ -164,9 +165,9 @@ async fn download_discord_art(
     }
 }
 
-/// Recupere la banniere (`cover_image_hash`) et l'icone (`icon_hash`) du jeu.
+/// Downloads the banner and the icon of a game.
 ///
-/// Si la banniere manque, l'icone lui sert de repli pour l'en-tete.
+/// A game without a banner uses its icon instead.
 async fn download_game_art(
     app_id: &str,
     icon_hash: Option<String>,
@@ -185,10 +186,10 @@ async fn download_game_art(
     download_discord_art(app_id, &icon_hash, 256, &game_icon_path(app_id)).await;
 }
 
-/// Localise le modele d'executable a copier.
+/// Finds `src-win.exe`, the small program that is copied for each simulated game.
 ///
-/// En production il est livre comme ressource Tauri (`data/src-win.exe`) ;
-/// les deux autres emplacements couvrent les builds locaux et le mode dev.
+/// It is normally in the `data` folder. The other locations are used during
+/// development.
 fn resolve_template_executable(handle: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let exe_path: std::path::PathBuf = env::current_exe().unwrap_or_default();
     let exe_dir = exe_path.parent().unwrap_or_else(|| Path::new("")).to_path_buf();
@@ -205,7 +206,7 @@ fn resolve_template_executable(handle: &tauri::AppHandle) -> Result<std::path::P
     }
 
     Err(format!(
-        "modele introuvable (emplacements testes : {})",
+        "src-win.exe not found (searched in: {})",
         candidates
             .iter()
             .map(|p| p.display().to_string())
@@ -231,9 +232,6 @@ async fn create_fake_game(
 
     println!("Game full path: {:?}", target_executable_path);
 
-    // Le nom transmis par Discord contient souvent un sous-dossier
-    // (`foundation/foundation.exe`) : on cree l'arborescence du fichier cible et
-    // non seulement celle du dossier de base.
     let parent = target_executable_path
         .parent()
         .unwrap_or_else(|| Path::new(""));
@@ -258,7 +256,6 @@ async fn create_fake_game(
         )
     })?;
 
-    // Illustration facultative : son absence ne doit pas empecher le lancement.
     download_game_art(&app_id, icon_hash, cover_image_hash).await;
 
     Ok(format!(
@@ -274,6 +271,7 @@ async fn run_background_process(
     executable_name: &str,
     path_len: i64,
     app_id: String,
+    language: String,
 ) -> Result<String, String> {
     let _ = path_len;
 
@@ -286,13 +284,13 @@ async fn run_background_process(
 
     if !executable_path.is_file() {
         return Err(format!(
-            "Failed to start process: introuvable {}",
+            "Failed to start process: file not found: {}",
             executable_path.display()
         ));
     }
 
     let mut command = std::process::Command::new(&executable_path);
-    command.args(["--title", name]);
+    command.args(["--title", name, "--lang", &language]);
 
     let banner_path = game_banner_path(&app_id);
     if banner_path.is_file() {
@@ -305,7 +303,7 @@ async fn run_background_process(
     }
 
     match command
-        .current_dir(&working_dir) // Set working directory to the game folder
+        .current_dir(&working_dir)
         .spawn()
     {
         Ok(_) => Ok("Process started successfully".to_string()),
@@ -315,7 +313,6 @@ async fn run_background_process(
 
 #[tauri::command(rename_all = "snake_case")]
 async fn stop_process(exec_name: String) -> Result<(), String> {
-    // Stop the process using taskkill command
     let output = std::process::Command::new("taskkill")
         .arg("/F")
         .arg("/IM")
@@ -333,9 +330,9 @@ async fn stop_process(exec_name: String) -> Result<(), String> {
     }
 }
 
-/// Usage: Calling from JS:
-/// ```javascript
-/// await invoke('connect_to_discord_rpc_3', json, 'connect' | 'disconnect');
+/// Shows a game on the Discord profile without starting a process.
+///
+/// The connection stays open until the interface sends the `event_disconnect` event.
 #[tauri::command(rename_all = "snake_case")]
 fn connect_to_discord_rpc_3(handle: AppHandle, activity_json: String, action: String) {
     let app = handle.clone();
@@ -353,9 +350,7 @@ fn connect_to_discord_rpc_3(handle: AppHandle, activity_json: String, action: St
 
     let client_option = {
         let mut client_guard = get_discord_client().lock().unwrap();
-        // Take the client out, leaving None in its place
         client_guard.take()
-        // MutexGuard is dropped here at the end of scope
     };
 
     let task = tauri::async_runtime::spawn(async move {
@@ -390,16 +385,13 @@ fn connect_to_discord_rpc_3(handle: AppHandle, activity_json: String, action: St
             let disconnect_task = tauri::async_runtime::spawn(async move {
                 let client_option = {
                     let mut client_guard = get_discord_client().lock().unwrap();
-                    // Take the client out, leaving None in its place
                     client_guard.take()
-                    // MutexGuard is dropped here at the end of scope
                 };
                 if let Some(client) = client_option {
                     client.discord.disconnect().await;
                     println!("Disconnected from Discord RPC inner");
                 }
             });
-            // disconnect_task.abort();
         });
     });
 
@@ -409,17 +401,16 @@ fn connect_to_discord_rpc_3(handle: AppHandle, activity_json: String, action: St
     });
 }
 
-/// Miroir GitHub Pages de la liste des jeux detectables par Discord.
+/// Copy of the Discord list of games, hosted by the original project.
 ///
-/// Ce miroir est une source de donnees, pas un lien de marque : il pointe vers
-/// le depot d'origine, seul miroir publie a ce jour. Pour heberger le votre,
-/// activez le workflow `.github/workflows/pages.yaml` sur votre depot puis
-/// remplacez l'URL ci-dessous par `https://<utilisateur>.github.io/<depot>/detectable.json`
-/// (et pensez a autoriser le domaine dans `src-tauri/capabilities/default.json`).
+/// To host your own copy, run the workflow `.github/workflows/pages.yaml` in
+/// your repository, then replace this address with
+/// `https://<user>.github.io/<repository>/detectable.json`. The domain must also
+/// be allowed in `src-tauri/capabilities/default.json`.
 const GAMELIST_MIRROR_URL: &str =
     "https://markterence.github.io/discord-quest-completer/detectable.json";
 
-/// URL officielle de l'API Discord listant les applications detectables.
+/// Official list of the games Discord can detect.
 const GAMELIST_DISCORD_URL: &str = "https://discord.com/api/applications/detectable";
 
 #[tauri::command(rename_all = "snake_case")]
@@ -458,19 +449,17 @@ pub fn run() {
 mod tests {
     use super::*;
 
-    /// Chemin relatif a la racine du jeu, en `/`, pour comparer sans dependre
-    /// du dossier d'installation.
+    /// Path inside the folder of the game, written with `/`.
     fn relative(app_id: &str, path: &str, executable_name: &str) -> String {
-        let full = game_executable_path(app_id, path, executable_name).expect("chemin valide");
+        let full = game_executable_path(app_id, path, executable_name).expect("valid path");
         full.strip_prefix(game_root(app_id))
-            .expect("sous la racine du jeu")
+            .expect("inside the game folder")
             .to_string_lossy()
             .replace('\\', "/")
     }
 
     #[test]
-    fn garde_le_sous_dossier_de_la_liste_discord() {
-        // Forme majoritaire du catalogue : `dossier/jeu.exe`.
+    fn keeps_the_folder_given_by_discord() {
         assert_eq!(
             relative("1", "foundation", "foundation.exe"),
             "foundation/foundation.exe"
@@ -478,12 +467,12 @@ mod tests {
     }
 
     #[test]
-    fn accepte_un_executable_a_la_racine() {
+    fn accepts_an_executable_without_a_folder() {
         assert_eq!(relative("1", "", "minecraft.windows.exe"), "minecraft.windows.exe");
     }
 
     #[test]
-    fn accepte_les_arborescences_profondes() {
+    fn accepts_deeply_nested_folders() {
         assert_eq!(
             relative("1", "minecraft/runtime/jre-x64/1.8.0_25/bin", "javaw.exe"),
             "minecraft/runtime/jre-x64/1.8.0_25/bin/javaw.exe"
@@ -491,14 +480,13 @@ mod tests {
     }
 
     #[test]
-    fn nettoie_le_prefixe_discord() {
-        // `>hl2.exe` marque un processus a observer via son parent ; le caractere
-        // est interdit dans un nom de fichier Windows.
+    fn removes_the_discord_prefix() {
+        // Windows does not allow `>` in a file name.
         assert_eq!(relative("1", "", ">hl2.exe"), "hl2.exe");
     }
 
     #[test]
-    fn preserve_les_noms_non_latins() {
+    fn keeps_non_latin_names() {
         assert_eq!(
             relative("1", "\u{6d41}\u{4ea1}\u{9ed1}\u{9053}", "pathofexilesteam.exe"),
             "\u{6d41}\u{4ea1}\u{9ed1}\u{9053}/pathofexilesteam.exe"
@@ -506,60 +494,52 @@ mod tests {
     }
 
     #[test]
-    fn confine_les_chemins_hors_racine() {
-        // La liste Discord ne contient aucun chemin absolu, mais la commande est
-        // appelable avec n'importe quelle entree : rien ne doit pouvoir sortir de
-        // `games/<app_id>/`.
+    fn never_leaves_the_game_folder() {
         assert_eq!(relative("1", "../../windows", "cmd.exe"), "windows/cmd.exe");
-        // Le prefixe de lecteur perd son `:` et redevient un simple dossier.
+        // `C:` loses its `:` and becomes an ordinary folder name.
         assert_eq!(
             relative("1", "C:/Windows/System32", "cmd.exe"),
             "C/Windows/System32/cmd.exe"
         );
 
-        for path in ["../../windows", "C:/Windows/System32", "..", "/", "\\\\serveur\\partage"] {
+        for path in ["../../windows", "C:/Windows/System32", "..", "/", "\\\\server\\share"] {
             let full = game_executable_path("1", path, "cmd.exe").unwrap();
             assert!(
                 full.starts_with(game_root("1")),
-                "{} sort de la racine du jeu",
+                "{} is outside the game folder",
                 full.display()
             );
         }
     }
 
     #[test]
-    fn rejette_un_nom_vide() {
-        assert!(game_executable_path("1", "jeu", "").is_err());
-        assert!(game_executable_path("1", "jeu", "??").is_err());
+    fn rejects_an_empty_name() {
+        assert!(game_executable_path("1", "game", "").is_err());
+        assert!(game_executable_path("1", "game", "??").is_err());
     }
 
     #[test]
-    fn conserve_l_identifiant_complet() {
-        // Les identifiants Discord depassent 2^53 : passes en nombre depuis le
-        // frontend ils seraient arrondis (99 % du catalogue), ce qui casserait
-        // le dossier du jeu et l'URL du CDN de la banniere.
+    fn keeps_every_digit_of_the_identifier() {
+        // Discord identifiers are too long for a JavaScript number, which would
+        // change their last digits. They must be handled as text from end to end.
         let id = "446061700496621578";
         assert!(
             game_root(id).ends_with(id),
-            "racine attendue sur {id}, obtenue {:?}",
+            "expected a folder ending with {id}, got {:?}",
             game_root(id)
         );
     }
 
     #[test]
-    fn ecarte_un_identifiant_non_numerique() {
-        // L'app_id sert de nom de dossier : rien ne doit pouvoir en sortir.
+    fn rejects_an_identifier_that_is_not_a_number() {
         assert_eq!(safe_app_id("../../evil"), "0");
         assert_eq!(safe_app_id("446061700496621578"), "446061700496621578");
         assert_eq!(safe_app_id("44a6/0b6"), "44606");
-        // Un identifiant vide ou purement textuel retombe sur un dossier neutre.
         assert!(game_root("../../Windows").ends_with("0"));
     }
 
     #[test]
-    fn creation_et_lancement_visent_le_meme_fichier() {
-        // `create_fake_game` copie le modele ici, `run_background_process` le
-        // lance : les deux commandes doivent calculer un chemin identique.
+    fn creates_and_starts_the_same_file() {
         let created = game_executable_path("42", "win64", "gmod.exe").unwrap();
         let launched = game_executable_path("42", "win64", "gmod.exe").unwrap();
         assert_eq!(created, launched);

@@ -1,31 +1,29 @@
-//! Palette et helpers de dessin de la fenetre de simulation.
-//!
-//! Les couleurs sont exprimees en `COLORREF`, c'est-a-dire `0x00BBGGRR` :
-//! `rgb()` evite d'avoir a inverser les octets a la main.
+//! Colours of the simulation window.
 
 use windows::Win32::Foundation::COLORREF;
 
+/// Windows stores colours as blue, green, red. This function accepts the usual order.
 pub const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     COLORREF((r as u32) | ((g as u32) << 8) | ((b as u32) << 16))
 }
 
-/// Fond principal de la fenetre.
+/// Background of the window.
 pub const BACKGROUND: COLORREF = rgb(0x14, 0x15, 0x1B);
-/// Fond des zones sans illustration (banniere de secours, tuile d'icone).
+/// Background of the icon tile.
 pub const SURFACE: COLORREF = rgb(0x23, 0x26, 0x35);
-/// Fond des elements secondaires (pastille d'etat).
+/// Background of the "Simulation running" label.
 pub const SURFACE_SOFT: COLORREF = rgb(0x1E, 0x20, 0x29);
-/// Bleu Discord, utilise comme accent.
+/// Main accent colour.
 pub const ACCENT: COLORREF = rgb(0x58, 0x65, 0xF2);
-/// Variante sombre de l'accent pour les degrades de secours.
+/// Darker accent, used at the bottom of the gradient.
 pub const ACCENT_DARK: COLORREF = rgb(0x27, 0x2C, 0x5E);
-/// Texte principal.
+/// Main text.
 pub const TEXT: COLORREF = rgb(0xF2, 0xF3, 0xF5);
-/// Texte secondaire.
+/// Secondary text.
 pub const TEXT_MUTED: COLORREF = rgb(0x8A, 0x90, 0xA2);
-/// Couleur du lien du pied de page.
+/// Link at the bottom of the window.
 pub const LINK: COLORREF = rgb(0x8A, 0xA1, 0xFF);
-/// Indicateur « en cours ».
+/// Green dot of the "Simulation running" label.
 pub const ONLINE: COLORREF = rgb(0x3B, 0xA5, 0x5D);
-/// Filets de separation.
+/// Horizontal lines.
 pub const SEPARATOR: COLORREF = rgb(0x26, 0x28, 0x32);

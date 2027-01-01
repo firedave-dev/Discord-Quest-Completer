@@ -20,7 +20,7 @@ function launchGame() {
     <div class="relative h-40 bg-panel-soft">
       <img v-if="imageUrl" :src="imageUrl" alt="" class="h-full w-full object-cover" />
       <div v-else class="flex h-full w-full items-center justify-center text-sm text-subtle">
-        Aucune image
+        No image
       </div>
     </div>
 
@@ -30,7 +30,7 @@ function launchGame() {
 
       <button class="btn btn-primary mt-4 w-full" @click="launchGame">
         <IconPlay class="h-3 w-3" />
-        Lancer
+        Start
       </button>
     </div>
   </article>

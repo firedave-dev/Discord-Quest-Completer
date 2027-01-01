@@ -1,10 +1,13 @@
 #![windows_subsystem = "windows"]
 
-//! Fenêtre « faux jeu » lancée par Discord Quest Completer.
+//! Simulation window opened by Discord Quest Completer for each game.
 //!
-//! Elle ne fait rien d'autre que rester ouverte : Discord détecte le processus
-//! et fait progresser la quête. L'interface affiche la bannière et l'icône du
-//! jeu récupérées sur le CDN Discord, ainsi que le temps écoulé.
+//! This program does nothing but stay open. Discord recognises the name of its
+//! file and considers that the game is running. The window shows the artwork of
+//! the game and the elapsed time.
+//!
+//! Options: `--title <name>`, `--lang <en|fr>`, `--image <file>`, `--icon <file>`
+//! and `--tray` to start hidden in the notification area.
 
 use std::env;
 use std::path::PathBuf;
@@ -36,13 +39,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 mod paint;
+mod texts;
 mod theme;
 mod tray;
 
 use paint::Art;
+use texts::Texts;
 use tray::create_tray_icon;
 
-/// Dimensions logiques (à 96 ppp) de la zone client.
+/// Size of the window content, in pixels, on a screen set to 100 %.
 const WIDTH: i32 = 470;
 const HEIGHT: i32 = 478;
 const BANNER_HEIGHT: i32 = 150;
@@ -50,17 +55,16 @@ const PADDING: i32 = 24;
 const ICON_SIZE: i32 = 76;
 const TIMER_ID: usize = 1;
 
-/// Fenêtre à taille fixe : la mise en page est calibrée pour ces dimensions.
+/// The window cannot be resized: its layout is designed for the size above.
 const WINDOW_STYLE_FIXED: WINDOW_STYLE =
     WINDOW_STYLE(WS_OVERLAPPED.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0);
 
 const SOURCE_URL: &str = "https://github.com/firedave-dev";
-const HINT: &str = "Laissez cette fenêtre ouverte le temps demandé par la quête Discord. \
-Vous pouvez la réduire dans la zone de notification.";
 
 #[derive(Debug)]
 struct Config {
     title: String,
+    texts: &'static Texts,
     start_minimized: bool,
     banner: Option<PathBuf>,
     icon: Option<PathBuf>,
@@ -70,6 +74,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             title: "Discord Quest Completer".to_string(),
+            texts: texts::for_language("en"),
             start_minimized: false,
             banner: None,
             icon: None,
@@ -81,12 +86,20 @@ fn parse_args() -> Config {
     let args: Vec<String> = env::args().collect();
     let mut config = Config::default();
 
-    let mut i = 1; // Skip program name
+    let mut i = 1; // The first argument is the name of the program.
     while i < args.len() {
         match args[i].as_str() {
             "--title" => {
                 if i + 1 < args.len() {
                     config.title = args[i + 1].clone();
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            "--lang" => {
+                if i + 1 < args.len() {
+                    config.texts = texts::for_language(&args[i + 1]);
                     i += 2;
                 } else {
                     i += 1;
@@ -121,22 +134,23 @@ fn parse_args() -> Config {
     config
 }
 
-/// État partagé entre `main` et la procédure de fenêtre.
+/// Everything needed to draw the window.
 struct AppState {
     title: String,
-    /// Initiale affichée quand le jeu n'a aucune illustration sur le CDN.
+    texts: &'static Texts,
+    /// Letter shown when the game has no artwork.
     initial: String,
     banner: Option<Art>,
     icon: Option<Art>,
     started: Instant,
-    /// Zone cliquable du lien du pied de page, en coordonnées client.
+    /// Position of the link at the bottom of the window, to detect clicks on it.
     link_rect: RECT,
-    /// Facteur d'échelle déduit du ppp de la fenêtre.
+    /// Scale chosen in the Windows display settings (1.5 for 150 %).
     scale: f32,
 }
 
 impl AppState {
-    /// Convertit une mesure logique en pixels physiques.
+    /// Applies the Windows display scale to a size.
     fn px(&self, value: i32) -> i32 {
         (value as f32 * self.scale).round() as i32
     }
@@ -152,7 +166,7 @@ impl AppState {
     }
 }
 
-/// Premier caractère significatif du titre, en majuscule.
+/// First letter or digit of the title, in upper case.
 fn title_initial(title: &str) -> String {
     title
         .chars()
@@ -163,8 +177,9 @@ fn title_initial(title: &str) -> String {
 
 static mut STATE_PTR: *mut AppState = std::ptr::null_mut();
 
-/// Accès à l'état global. La fenêtre est mono-thread : la procédure de fenêtre
-/// et `main` s'exécutent sur le même thread, il n'y a donc pas d'accès concurrent.
+/// Gives access to the state from `window_proc`, which Windows calls directly.
+///
+/// This is safe because the whole program runs on a single thread.
 unsafe fn state<'a>() -> Option<&'a mut AppState> {
     unsafe { STATE_PTR.as_mut() }
 }
@@ -184,12 +199,13 @@ fn measure_text(hdc: HDC, text: &str, font: HFONT) -> (i32, i32) {
     }
 }
 
-/// Dessine la tuile carrée qui chevauche la bannière : icône du jeu, à défaut
-/// la bannière recadrée, à défaut l'initiale du titre.
+/// Draws the square tile that overlaps the banner.
+///
+/// It shows the icon of the game, otherwise its banner, otherwise its first letter.
 fn render_icon_tile(hdc: HDC, app: &AppState, icon_rect: RECT) {
     let radius = app.px(16);
 
-    // Anneau de la couleur du fond, pour détacher la tuile de la bannière.
+    // A border in the background colour separates the tile from the banner.
     let ring = app.px(4);
     paint::fill_round_rect(
         hdc,
@@ -210,8 +226,6 @@ fn render_icon_tile(hdc: HDC, app: &AppState, icon_rect: RECT) {
             paint::draw_rounded_art(hdc, art, icon_rect, radius);
         }
         (None, None) => {
-            // Environ un jeu sur six n'a aucune illustration publiée : on affiche
-            // son initiale plutôt qu'une tuile vide.
             paint::fill_round_rect(hdc, icon_rect, radius, theme::ACCENT, None);
             let font = paint::create_font(app.px(36), 600, "Segoe UI");
             paint::draw_text(
@@ -229,7 +243,7 @@ fn render_icon_tile(hdc: HDC, app: &AppState, icon_rect: RECT) {
     }
 }
 
-/// Dessine l'intégralité de la fenêtre dans `hdc` (déjà double-tamponné).
+/// Draws the whole window.
 fn render(hdc: HDC, client: RECT, app: &mut AppState) {
     let width = client.right - client.left;
     let height = client.bottom - client.top;
@@ -238,10 +252,10 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
     let pad = app.px(PADDING);
     let icon_size = app.px(ICON_SIZE);
 
-    // Fond général.
+    // Background
     paint::fill_rect(hdc, client, theme::BACKGROUND);
 
-    // Bannière : illustration du jeu, ou dégradé aux couleurs de Discord.
+    // Banner: artwork of the game, or a plain gradient
     let banner_rect = RECT {
         left: 0,
         top: 0,
@@ -249,13 +263,12 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
         bottom: banner_height,
     };
     match &app.banner {
-        // L'illustration est assombrie : elle sert de toile de fond, la tuile
-        // d'icône et le titre restent les éléments lisibles.
+        // The artwork is darkened so that the icon stands out.
         Some(art) => art.draw_cover(hdc, banner_rect, 0.62),
         None => paint::fill_gradient(hdc, banner_rect, theme::ACCENT, theme::ACCENT_DARK),
     }
 
-    // Filet d'accent sous la bannière.
+    // Coloured line under the banner
     paint::fill_rect(
         hdc,
         RECT {
@@ -279,13 +292,12 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
         },
     );
 
-    // Polices : recréées à chaque rendu, le coût est négligeable à 1 image/seconde.
     let font_title = paint::create_font(app.px(21), 600, "Segoe UI");
     let font_body = paint::create_font(app.px(13), 400, "Segoe UI");
     let font_small = paint::create_font(app.px(11), 600, "Segoe UI");
     let font_timer = paint::create_font(app.px(30), 600, "Consolas");
 
-    // Titre du jeu.
+    // Name of the game
     paint::draw_text(
         hdc,
         &app.title,
@@ -300,8 +312,8 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
         DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
     );
 
-    // Pastille « simulation en cours ».
-    let pill_label = "Simulation en cours";
+    // "Simulation running" label
+    let pill_label = app.texts.running;
     let (label_width, _) = measure_text(hdc, pill_label, font_body);
     let pill_rect = RECT {
         left: pad,
@@ -346,10 +358,10 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
 
     paint::draw_separator(hdc, pad, width - pad, app.px(288), app.px(1));
 
-    // Compteur de temps.
+    // Elapsed time
     paint::draw_text(
         hdc,
-        "TEMPS ÉCOULÉ",
+        app.texts.elapsed,
         RECT {
             left: pad,
             top: app.px(302),
@@ -374,10 +386,10 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
         DT_LEFT | DT_SINGLELINE | DT_VCENTER,
     );
 
-    // Consigne.
+    // Instructions
     paint::draw_text(
         hdc,
-        HINT,
+        app.texts.hint,
         RECT {
             left: pad,
             top: app.px(372),
@@ -389,10 +401,10 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
         DT_LEFT | DT_WORDBREAK,
     );
 
-    // Pied de page : lien vers le dépôt et rappel de l'application.
+    // Bottom of the window: link and name of the application
     paint::draw_separator(hdc, pad, width - pad, height - app.px(52), app.px(1));
 
-    let link_label = "Code source sur GitHub";
+    let link_label = app.texts.source_link;
     let (link_width, _) = measure_text(hdc, link_label, font_body);
     let link_rect = RECT {
         left: pad,
@@ -408,7 +420,7 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
         theme::LINK,
         DT_LEFT | DT_SINGLELINE | DT_VCENTER,
     );
-    // Soulignement du lien.
+    // Underline of the link
     paint::fill_rect(
         hdc,
         RECT {
@@ -443,7 +455,7 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
     }
 }
 
-/// Peint la fenêtre hors écran puis recopie le résultat, pour éviter le scintillement.
+/// Draws the window in memory, then copies it to the screen in one go to avoid flicker.
 unsafe fn on_paint(hwnd: HWND) {
     unsafe {
         let mut ps = PAINTSTRUCT::default();
@@ -492,7 +504,7 @@ unsafe extern "system" fn window_proc(
                 PostQuitMessage(0);
                 LRESULT(0)
             }
-            // Le fond est entièrement repeint dans WM_PAINT.
+            // Tells Windows not to erase the background: WM_PAINT redraws everything.
             WM_ERASEBKGND => LRESULT(1),
             WM_PAINT => {
                 on_paint(hwnd);
@@ -547,8 +559,7 @@ unsafe extern "system" fn window_proc(
 fn create_native_window(title: &str) -> Result<(HWND, HINSTANCE), Box<dyn std::error::Error>> {
     unsafe {
         let instance = GetModuleHandleW(None)?;
-        // Les API Unicode sont indispensables : des titres comme « 蒼の彼方のフォーリズム »
-        // seraient illisibles via les variantes ANSI.
+        // `wide` keeps every character of titles such as 蒼の彼方のフォーリズム.
         let class_name = paint::wide("DiscordQuestCompleter");
         let window_title = paint::wide(title);
 
@@ -580,8 +591,7 @@ fn create_native_window(title: &str) -> Result<(HWND, HINSTANCE), Box<dyn std::e
 
         match hwnd {
             Ok(hwnd) if !hwnd.0.is_null() => {
-                // Barre de titre sombre, assortie au contenu. Sans effet sur les
-                // versions de Windows qui ignorent l'attribut.
+                // Dark title bar. Older versions of Windows ignore this setting.
                 let dark: windows::core::BOOL = true.into();
                 let _ = DwmSetWindowAttribute(
                     hwnd,
@@ -596,7 +606,7 @@ fn create_native_window(title: &str) -> Result<(HWND, HINSTANCE), Box<dyn std::e
     }
 }
 
-/// Dimensionne la fenêtre selon le ppp courant et la centre à l'écran.
+/// Gives the window its final size and centres it on the screen.
 fn size_and_center(hwnd: HWND, scale: f32) -> Result<(), windows::core::Error> {
     unsafe {
         let mut rect = RECT {
@@ -628,14 +638,14 @@ fn main() {
     let config = parse_args();
 
     unsafe {
-        // Sans cet appel, Windows étire la fenêtre sur les écrans à fort ppp.
+        // Without this call, the window is blurry when the display scale is above 100 %.
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
 
     let tray_menu = tray_icon::menu::Menu::new();
-    let quit_i = tray_icon::menu::MenuItem::new("Quitter", true, None);
-    let show_i = tray_icon::menu::MenuItem::new("Afficher", true, None);
-    let hide_i = tray_icon::menu::MenuItem::new("Masquer", true, None);
+    let quit_i = tray_icon::menu::MenuItem::new(config.texts.quit, true, None);
+    let show_i = tray_icon::menu::MenuItem::new(config.texts.show, true, None);
+    let hide_i = tray_icon::menu::MenuItem::new(config.texts.hide, true, None);
 
     let _tray_menu = tray_menu.append_items(&[
         &show_i,
@@ -654,7 +664,7 @@ fn main() {
         }
     };
 
-    // GDI+ doit être démarré avant de charger la bannière et l'icône.
+    // GDI+ is the part of Windows that reads images. It must be started first.
     let _gdiplus_token = paint::init_gdiplus();
 
     let scale = unsafe {
@@ -669,6 +679,7 @@ fn main() {
     let mut app = Box::new(AppState {
         initial: title_initial(&config.title),
         title: config.title.clone(),
+        texts: config.texts,
         banner: config.banner.as_deref().and_then(Art::load),
         icon: config.icon.as_deref().and_then(Art::load),
         started: Instant::now(),
@@ -686,37 +697,37 @@ fn main() {
         SetTimer(Some(hwnd), TIMER_ID, 1000, None);
 
         if config.start_minimized {
-            // Only modify window styles when starting minimized
+            // Start hidden: no window and no taskbar button, only the tray icon.
             let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let new_ex_style = (ex_style & !WS_EX_APPWINDOW.0 as isize)
-                | WS_EX_TOOLWINDOW.0 as isize // Make the window a tool window (so it doesn't show in the taskbar)
-                | WS_EX_TRANSPARENT.0 as isize // Make the window transparent
-                | WS_EX_LAYERED.0 as isize; // WS_EX_LAYERED make the window layered (for transparency)
+                | WS_EX_TOOLWINDOW.0 as isize
+                | WS_EX_TRANSPARENT.0 as isize
+                | WS_EX_LAYERED.0 as isize;
 
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_ex_style);
             let _ = ShowWindow(hwnd, SW_HIDE);
         } else {
-            // For normal window, just show it without modifying styles
+            // Show the window without taking the focus from the current one.
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         }
 
-        // Windows message loop
+        // Main loop: runs until the window is closed
         let mut msg = MSG::default();
         loop {
-            // Handle tray event
+            // Clicks in the menu of the tray icon
             if let Ok(event) = tray_icon::menu::MenuEvent::receiver().try_recv() {
                 if event.id == quit_i.id() {
                     PostQuitMessage(0);
                 }
 
                 if event.id == show_i.id() {
-                    // Always restore window styles for normal display when showing from tray
+                    // Restore the window and its taskbar button
                     let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
                     let new_ex_style = (ex_style
                         & !(WS_EX_TOOLWINDOW.0 as isize
                             | WS_EX_TRANSPARENT.0 as isize
                             | WS_EX_LAYERED.0 as isize))
-                        | WS_EX_APPWINDOW.0 as isize; // Restore WS_EX_APPWINDOW to show in taskbar
+                        | WS_EX_APPWINDOW.0 as isize;
 
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_ex_style);
                     let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -724,7 +735,7 @@ fn main() {
                 }
 
                 if event.id == hide_i.id() {
-                    // Hide window to tray (similar to --tray startup behavior)
+                    // Same state as with the `--tray` option
                     let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
                     let new_ex_style = (ex_style & !WS_EX_APPWINDOW.0 as isize)
                         | WS_EX_TOOLWINDOW.0 as isize

@@ -2,17 +2,18 @@ import { createGlobalState } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import { randomString } from '@/utils/random-string';
 import type { Game } from '@/types/types';
+import { useI18n } from '@/i18n';
 import { useGlobalState } from './app-state';
 
 /**
- * « Ma liste » : les jeux que l'utilisateur a ajoutés depuis la recherche.
+ * "My list": the games the user added from the search bar.
  *
- * État global car l'accueil et la rotation automatique manipulent les mêmes
- * objets : quand la rotation lance un jeu de la liste, l'accueil le montre
- * immédiatement comme « en cours ».
+ * The list is shared by the Home and Rotation pages. A game started by the
+ * rotation therefore also appears as running on the Home page.
  */
 export const useGameLibrary = createGlobalState(() => {
     const { addLog } = useGlobalState();
+    const { t } = useI18n();
 
     const gameList = ref<Game[]>([]);
     const selectedGameId = ref<string | null | undefined>(null);
@@ -26,16 +27,17 @@ export const useGameLibrary = createGlobalState(() => {
 
     const runningGame = computed(() => gameList.value.find(g => g.is_running) ?? null);
 
+    /** Adds a game to the list, unless it is already there, and selects it. */
     function addGameToList(game: Game) {
         if (!gameList.value.some(g => g.id === game.id)) {
             const entry: Game = { uid: randomString(), ...game };
             gameList.value.push(entry);
-            // Le jeu tout juste ajoute devient le jeu actif : une etape de moins.
             selectedGameId.value = entry.uid;
-            addLog(`Jeu ajouté à la liste : ${game.name}`);
+            addLog(t.value.events.gameAdded(game.name));
         }
     }
 
+    /** Removes a game. If it was selected, the first game of the list replaces it. */
     function removeGameFromList(game: Game) {
         const gameId = game.uid;
         gameList.value = gameList.value.filter(g => g.uid !== gameId);

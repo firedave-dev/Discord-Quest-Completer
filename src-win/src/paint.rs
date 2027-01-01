@@ -1,4 +1,4 @@
-//! Dessin de la fenetre de simulation : illustrations GDI+ et primitives GDI.
+//! Drawing tools of the simulation window: images, shapes and text.
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, RECT};
@@ -22,12 +22,12 @@ use crate::theme;
 
 const GDIPLUS_OK: Status = Status(0);
 
-/// Convertit une chaine Rust en tampon UTF-16 termine par un zero.
+/// Converts a text to the format expected by Windows (UTF-16, ending with a zero).
 pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// Initialise GDI+. Doit etre appele avant tout chargement d'illustration.
+/// Starts GDI+, the part of Windows that reads images. Call it before `Art::load`.
 pub fn init_gdiplus() -> Option<usize> {
     unsafe {
         let input = GdiplusStartupInput {
@@ -44,7 +44,7 @@ pub fn init_gdiplus() -> Option<usize> {
     }
 }
 
-/// Une illustration chargee en memoire par GDI+.
+/// An image loaded in memory.
 pub struct Art {
     image: *mut GpImage,
     width: i32,
@@ -60,7 +60,7 @@ impl Drop for Art {
 }
 
 impl Art {
-    /// Charge une image depuis le disque ; `None` si le fichier est absent ou illisible.
+    /// Loads an image file. Returns `None` if it is missing or unreadable.
     pub fn load(path: &std::path::Path) -> Option<Art> {
         unsafe {
             let wide_path = wide(&path.to_string_lossy());
@@ -91,11 +91,9 @@ impl Art {
         }
     }
 
-    /// Dessine l'illustration en remplissant `dst` et en rognant le debordement
-    /// (equivalent de `object-fit: cover`).
+    /// Fills the whole `dst` area with the image, cropping what does not fit.
     ///
-    /// `brightness` (1.0 = intact) assombrit l'image pour qu'elle serve de toile
-    /// de fond lisible derriere le texte et la tuile d'icone.
+    /// `brightness` darkens the image: 1.0 leaves it unchanged, 0.0 makes it black.
     pub fn draw_cover(&self, hdc: HDC, dst: RECT, brightness: f32) {
         let dst_w = dst.right - dst.left;
         let dst_h = dst.bottom - dst.top;
@@ -103,7 +101,7 @@ impl Art {
             return;
         }
 
-        // Comparaison des rapports d'aspect en produits croises, pour rester en entiers.
+        // Is the image wider than the area? Then crop the sides, otherwise the top and bottom.
         let (src_w, src_h) = if self.width * dst_h > dst_w * self.height {
             (self.height * dst_w / dst_h, self.height)
         } else {
@@ -121,8 +119,7 @@ impl Art {
         );
     }
 
-    /// Dessine l'illustration entierement visible et centree dans `dst`
-    /// (equivalent de `object-fit: contain`).
+    /// Draws the whole image, without cropping, in the centre of the `dst` area.
     pub fn draw_contain(&self, hdc: HDC, dst: RECT) {
         let dst_w = dst.right - dst.left;
         let dst_h = dst.bottom - dst.top;
@@ -148,6 +145,7 @@ impl Art {
         self.blit(hdc, target, 0, 0, self.width, self.height, 1.0);
     }
 
+    /// Draws the `src` part of the image in the `dst` area.
     fn blit(
         &self,
         hdc: HDC,
@@ -165,8 +163,8 @@ impl Art {
             }
             GdipSetInterpolationMode(graphics, InterpolationModeHighQualityBicubic);
 
-            // Une matrice de couleurs sert d'assombrissement : GDI ne connait pas
-            // la transparence, c'est le moyen le plus simple d'obtenir un voile.
+            // To darken the image, its red, green and blue values are multiplied
+            // by `brightness`. They are at positions 0, 6 and 12 of the matrix.
             let mut attributes: *mut GpImageAttributes = std::ptr::null_mut();
             if brightness < 1.0 && GdipCreateImageAttributes(&mut attributes) == GDIPLUS_OK {
                 let mut matrix = ColorMatrix { m: [0.0; 25] };
@@ -210,7 +208,7 @@ impl Art {
     }
 }
 
-/// Remplit un rectangle d'une couleur unie.
+/// Fills a rectangle with a single colour.
 pub fn fill_rect(hdc: HDC, rect: RECT, color: COLORREF) {
     unsafe {
         let brush = CreateSolidBrush(color);
@@ -219,9 +217,9 @@ pub fn fill_rect(hdc: HDC, rect: RECT, color: COLORREF) {
     }
 }
 
-/// Degrade vertical, utilise comme banniere de secours.
+/// Fills a rectangle with a gradient from `top` to `bottom`.
 pub fn fill_gradient(hdc: HDC, rect: RECT, top: COLORREF, bottom: COLORREF) {
-    // TRIVERTEX attend des composantes 16 bits : on decale l'octet vers le poids fort.
+    // Windows expects values from 0 to 65535 here, instead of the usual 0 to 255.
     fn channels(color: COLORREF) -> (u16, u16, u16) {
         let expand = |c: u32| ((c & 0xFF) as u16) << 8;
         (
@@ -266,7 +264,7 @@ pub fn fill_gradient(hdc: HDC, rect: RECT, top: COLORREF, bottom: COLORREF) {
     }
 }
 
-/// Rectangle aux coins arrondis, avec bordure optionnelle.
+/// Draws a rectangle with rounded corners and, if requested, a border.
 pub fn fill_round_rect(
     hdc: HDC,
     rect: RECT,
@@ -298,7 +296,7 @@ pub fn fill_round_rect(
     }
 }
 
-/// Dessine `art` en le rognant aux coins arrondis de `rect`.
+/// Draws an image with rounded corners.
 pub fn draw_rounded_art(hdc: HDC, art: &Art, rect: RECT, radius: i32) {
     unsafe {
         let region = CreateRoundRectRgn(
@@ -316,7 +314,7 @@ pub fn draw_rounded_art(hdc: HDC, art: &Art, rect: RECT, radius: i32) {
     }
 }
 
-/// Cree une police de `height` pixels dans la fonte demandee.
+/// Creates a font. `weight` is 400 for normal text and 600 for semi-bold.
 pub fn create_font(height: i32, weight: i32, face: &str) -> HFONT {
     unsafe {
         let face_wide = wide(face);
@@ -339,7 +337,7 @@ pub fn create_font(height: i32, weight: i32, face: &str) -> HFONT {
     }
 }
 
-/// Ecrit du texte dans `rect` avec la police et la couleur fournies.
+/// Writes text inside `rect`.
 pub fn draw_text(
     hdc: HDC,
     text: &str,
@@ -359,7 +357,7 @@ pub fn draw_text(
     }
 }
 
-/// Filet de separation horizontal.
+/// Draws a horizontal line.
 pub fn draw_separator(hdc: HDC, left: i32, right: i32, y: i32, thickness: i32) {
     fill_rect(
         hdc,

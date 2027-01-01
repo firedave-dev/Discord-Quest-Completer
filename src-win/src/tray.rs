@@ -3,6 +3,7 @@ use tray_icon::TrayIconBuilder;
 use tray_icon::Icon;
 use tray_icon::menu::{Menu};
 
+/// Adds the icon shown in the notification area, next to the clock.
 pub fn create_tray_icon(tray_menu: Menu, title: &str) -> TrayIcon {
 
     let icon = Icon::from_resource(1 as u16, None).expect("msg");

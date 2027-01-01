@@ -2,57 +2,52 @@ import { createGlobalState } from '@vueuse/core';
 import { computed, ref, shallowRef, triggerRef } from 'vue';
 import type { Game, GameExecutable } from '@/types/types';
 import { pickDefaultExecutable, toPayloadExecutable } from '@/utils/executables';
+import { formatDuration } from '@/utils/duration';
+import { useI18n } from '@/i18n';
 import { useGlobalState } from './app-state';
 import { useFetchGameList } from './fetch-gamelist';
 import { useGameLibrary } from './game-library';
 import { createFakeGame, formatError, startFakeGame, stopFakeGame } from './game-runner';
 
-/** D'où la rotation tire les jeux à enchaîner. */
+/** Where the rotation takes its games from. */
 export const RotationSource = {
-    /** Uniquement « Ma liste », en boucle si le nombre demandé la dépasse. */
+    /** Only "My list", repeated if more games are requested than it contains. */
     LIST: 'list',
-    /** « Ma liste » d'abord, puis des jeux tirés au hasard pour atteindre le nombre. */
+    /** "My list" first, then random games until the requested number is reached. */
     LIST_THEN_RANDOM: 'list-then-random',
-    /** Uniquement des jeux tirés au hasard dans le catalogue Discord. */
+    /** Only random games from the Discord catalogue. */
     RANDOM: 'random',
 } as const;
 export type RotationSource = typeof RotationSource[keyof typeof RotationSource];
 
-export const ROTATION_SOURCE_LABELS: Record<RotationSource, string> = {
-    [RotationSource.LIST]: 'Ma liste',
-    [RotationSource.LIST_THEN_RANDOM]: 'Ma liste, puis au hasard',
-    [RotationSource.RANDOM]: 'Au hasard dans le catalogue',
-};
-
-export const ROTATION_SOURCE_HINTS: Record<RotationSource, string> = {
-    [RotationSource.LIST]: 'Enchaîne les jeux ajoutés à votre liste. Si le nombre demandé la dépasse, la liste est reparcourue.',
-    [RotationSource.LIST_THEN_RANDOM]: 'Commence par votre liste, puis complète avec des jeux vérifiés tirés au hasard.',
-    [RotationSource.RANDOM]: 'Ignore votre liste et tire des jeux vérifiés au hasard dans tout le catalogue Discord.',
-};
-
 export type RotationStepStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
 
+/** One game of the rotation. */
 export interface RotationStep {
     game: Game;
-    /** Exécutable déjà préparé pour le backend Rust. */
+    /** Executable already prepared for the Rust side. */
     executable: GameExecutable;
     durationMs: number;
     status: RotationStepStatus;
 }
 
-/** Bornes des réglages, alignées sur ce que Discord accepte raisonnablement. */
+/**
+ * Limits of the settings.
+ *
+ * At most 24 games of 60 minutes: a rotation never lasts more than 24 hours.
+ */
 export const ROTATION_LIMITS = {
     minMinutes: 1,
-    maxMinutes: 600,
+    maxMinutes: 60,
     minCount: 1,
-    maxCount: 100,
+    maxCount: 24,
 } as const;
 
 type WaitReason = 'elapsed' | 'skipped' | 'stopped';
 
 const MINUTE_MS = 60_000;
 
-/** Tire `count` éléments distincts au hasard (mélange de Fisher-Yates partiel). */
+/** Picks `count` different items at random. */
 function sample<T>(pool: readonly T[], count: number): T[] {
     const copy = pool.slice();
     const picked: T[] = [];
@@ -67,9 +62,10 @@ export const useRotation = createGlobalState(() => {
     const { addLog } = useGlobalState();
     const { gameList } = useGameLibrary();
     const { gameDB } = useFetchGameList();
+    const { t } = useI18n();
 
     /* -------------------------------------------------------------- */
-    /* Réglages                                                        */
+    /* Settings                                                        */
     /* -------------------------------------------------------------- */
     const minMinutes = ref(5);
     const maxMinutes = ref(10);
@@ -77,17 +73,19 @@ export const useRotation = createGlobalState(() => {
     const source = ref<RotationSource>(RotationSource.LIST);
 
     /* -------------------------------------------------------------- */
-    /* Déroulement                                                     */
+    /* Progress                                                        */
     /* -------------------------------------------------------------- */
-    // shallowRef + triggerRef : les etapes sont mutees en place (statut), on
-    // signale explicitement les changements plutot que de rendre 100 objets
-    // profondement reactifs.
+    // Vue does not watch the content of `steps`: after changing the status of a
+    // step, call `triggerRef(steps)` to refresh the screen.
     const steps = shallowRef<RotationStep[]>([]);
     const currentIndex = ref(-1);
     const isRunning = ref(false);
     const stepStartedAt = ref(0);
     const now = ref(Date.now());
-    const error = ref<string | null>(null);
+
+    // The error is stored as a function so that it follows a change of language.
+    const errorText = shallowRef<(() => string) | null>(null);
+    const error = computed(() => errorText.value?.() ?? null);
 
     let ticker: number | null = null;
     let waitTimer: number | null = null;
@@ -110,12 +108,13 @@ export const useRotation = createGlobalState(() => {
         return Math.max(0, currentStep.value.durationMs - stepElapsedMs.value);
     });
 
+    /** Progress of the current game, from 0 to 1. */
     const stepProgress = computed(() => {
         if (!currentStep.value?.durationMs) return 0;
         return Math.min(1, stepElapsedMs.value / currentStep.value.durationMs);
     });
 
-    /** Temps restant sur l'ensemble du cycle, étape en cours comprise. */
+    /** Time left for the whole rotation, including the current game. */
     const totalRemainingMs = computed(() => {
         const upcoming = steps.value
             .slice(currentIndex.value + 1)
@@ -128,19 +127,17 @@ export const useRotation = createGlobalState(() => {
     );
 
     /* -------------------------------------------------------------- */
-    /* Construction de la file                                         */
+    /* Building the queue                                              */
     /* -------------------------------------------------------------- */
 
-    /** Jeux du catalogue disposant d'au moins un exécutable Windows exploitable. */
+    /** Games of the catalogue that have at least one usable Windows executable. */
     function eligibleCatalogue() {
         return gameDB.value.filter(game => pickDefaultExecutable(game) !== null);
     }
 
-    /** Durée aléatoire de l'étape, en millisecondes, arrondie à la seconde. */
+    /** Random time between the two limits, rounded to the second. */
     function randomDurationMs() {
-        const low = Math.min(minMinutes.value, maxMinutes.value);
-        const high = Math.max(minMinutes.value, maxMinutes.value);
-        const minutes = low + Math.random() * (high - low);
+        const minutes = minMinutes.value + Math.random() * (maxMinutes.value - minMinutes.value);
         return Math.round(minutes * MINUTE_MS / 1000) * 1000;
     }
 
@@ -155,7 +152,7 @@ export const useRotation = createGlobalState(() => {
         };
     }
 
-    /** Jeux retenus pour un cycle, dans l'ordre de passage. */
+    /** Games of the rotation, in the order they will run. */
     function pickGames(): Game[] {
         const wanted = count.value;
         const fromList = gameList.value.filter(game => pickDefaultExecutable(game) !== null);
@@ -166,11 +163,10 @@ export const useRotation = createGlobalState(() => {
 
         if (source.value === RotationSource.LIST) {
             if (fromList.length === 0) return [];
-            // La liste est reparcourue autant de fois que necessaire.
             return Array.from({ length: wanted }, (_, i) => fromList[i % fromList.length]);
         }
 
-        // LIST_THEN_RANDOM : la liste d'abord, puis un complement aleatoire.
+        // "My list, then random"
         const picked = fromList.slice(0, wanted);
         const missing = wanted - picked.length;
         if (missing <= 0) return picked;
@@ -180,32 +176,47 @@ export const useRotation = createGlobalState(() => {
         return [...picked, ...sample(pool, missing)];
     }
 
-    /** Message d'erreur si les réglages ne permettent pas de démarrer. */
-    function validate(): string | null {
-        if (minMinutes.value < ROTATION_LIMITS.minMinutes) {
-            return `La durée minimale doit être d'au moins ${ROTATION_LIMITS.minMinutes} minute.`;
+    /**
+     * Checks the settings before starting. Returns the error to display, or `null`.
+     *
+     * The input fields already enforce the limits. They are checked again here so
+     * that no other part of the application can start an endless rotation.
+     */
+    function validate(): (() => string) | null {
+        const { minMinutes: lowest, maxMinutes: highest, minCount, maxCount } = ROTATION_LIMITS;
+
+        if (![minMinutes.value, maxMinutes.value, count.value].every(Number.isInteger)) {
+            return () => t.value.rotation.errors.notWholeNumbers;
+        }
+        if (minMinutes.value < lowest) {
+            return () => t.value.rotation.errors.minTooLow(lowest);
         }
         if (maxMinutes.value < minMinutes.value) {
-            return 'La durée maximale doit être supérieure ou égale à la durée minimale.';
+            return () => t.value.rotation.errors.maxBelowMin;
         }
-        if (maxMinutes.value > ROTATION_LIMITS.maxMinutes) {
-            return `La durée maximale ne peut pas dépasser ${ROTATION_LIMITS.maxMinutes} minutes.`;
+        if (maxMinutes.value > highest) {
+            return () => t.value.rotation.errors.maxTooHigh(highest);
         }
-        if (count.value < ROTATION_LIMITS.minCount || count.value > ROTATION_LIMITS.maxCount) {
-            return `Le nombre de jeux doit être compris entre ${ROTATION_LIMITS.minCount} et ${ROTATION_LIMITS.maxCount}.`;
+        if (count.value < minCount || count.value > maxCount) {
+            return () => t.value.rotation.errors.countOutOfRange(minCount, maxCount);
         }
         if (source.value !== RotationSource.RANDOM && gameList.value.length === 0) {
-            return 'Votre liste est vide : ajoutez un jeu depuis l\'accueil ou choisissez une autre source.';
+            return () => t.value.rotation.errors.emptyList;
         }
         return null;
     }
 
+    /** Shows `text` under the settings and writes it in the log. */
+    function refuseToStart(text: () => string) {
+        errorText.value = text;
+        addLog('error', t.value.events.rotationImpossible(text()));
+    }
+
     /**
-     * Reporte l'état sur les objets d'origine.
+     * Marks a game as running (or stopped) everywhere in the application.
      *
-     * `step.executable` est une copie enrichie : sans cela, un jeu de « Ma liste »
-     * lancé par la rotation apparaîtrait « en cours » dans la colonne de gauche
-     * de l'accueil tout en proposant encore « Lancer » sur sa ligne d'exécutable.
+     * `step.executable` is a copy. The original is updated too, so that the Home
+     * page shows "Stop" instead of "Start" for a game launched by the rotation.
      */
     function markGameState(step: RotationStep, running: boolean) {
         step.game.is_running = running;
@@ -219,13 +230,13 @@ export const useRotation = createGlobalState(() => {
     }
 
     /* -------------------------------------------------------------- */
-    /* Attente interruptible                                           */
+    /* Waiting                                                         */
     /* -------------------------------------------------------------- */
+
+    /** Waits for `ms`, unless the user skips the game or stops the rotation. */
     function waitFor(ms: number) {
         return new Promise<WaitReason>(resolve => {
-            // L'arret a pu etre demande pendant l'installation ou le lancement,
-            // alors qu'aucune attente n'etait encore en cours : sans ce test,
-            // l'etape repartirait pour sa duree complete.
+            // "Stop" may have been clicked while the game was still starting.
             if (stopRequested) {
                 resolve('stopped');
                 return;
@@ -245,6 +256,7 @@ export const useRotation = createGlobalState(() => {
         resolve?.(reason);
     }
 
+    /** Refreshes the countdown every second. */
     function startTicker() {
         stopTicker();
         now.value = Date.now();
@@ -264,23 +276,21 @@ export const useRotation = createGlobalState(() => {
     async function start() {
         if (isRunning.value) return;
 
-        error.value = validate();
-        if (error.value) {
-            addLog('error', `Rotation impossible : ${error.value}`);
+        errorText.value = null;
+        const problem = validate();
+        if (problem) {
+            refuseToStart(problem);
             return;
         }
 
-        const games = pickGames();
-        const built = games.map(toStep).filter((step): step is RotationStep => step !== null);
-
+        const built = pickGames().map(toStep).filter((step): step is RotationStep => step !== null);
         if (built.length === 0) {
-            error.value = 'Aucun jeu exploitable trouvé pour cette source.';
-            addLog('error', `Rotation impossible : ${error.value}`);
+            refuseToStart(() => t.value.rotation.errors.noUsableGame);
             return;
         }
 
         if (built.length < count.value) {
-            addLog('warning', `Rotation : ${built.length} jeu(x) exploitables sur les ${count.value} demandés.`);
+            addLog('warning', t.value.events.rotationShorter(built.length, count.value));
         }
 
         steps.value = built;
@@ -289,11 +299,12 @@ export const useRotation = createGlobalState(() => {
         isRunning.value = true;
         startTicker();
 
-        addLog(`Rotation démarrée : ${built.length} jeu(x), ${formatDuration(plannedTotalMs.value)} au total.`);
+        addLog(t.value.events.rotationStarted(built.length, formatDuration(plannedTotalMs.value)));
 
         await run();
     }
 
+    /** Runs the games of the queue one after the other. */
     async function run() {
         for (let index = 0; index < steps.value.length; index++) {
             if (stopRequested) break;
@@ -306,29 +317,28 @@ export const useRotation = createGlobalState(() => {
             triggerRef(steps);
 
             const position = `${index + 1}/${steps.value.length}`;
+            const name = step.game.name;
 
             try {
                 await createFakeGame(step.game, step.executable);
                 await startFakeGame(step.game, step.executable);
             } catch (e) {
+                // One faulty game must not interrupt the whole rotation.
                 step.status = 'failed';
                 triggerRef(steps);
-                addLog('error', `Rotation ${position} — échec du lancement de ${step.game.name} : ${formatError(e)}`);
+                addLog('error', t.value.events.rotationGameFailed(position, name, formatError(e)));
                 continue;
             }
 
-            // Le jeu vient peut-etre de « Ma liste » : l'accueil doit le montrer
-            // comme en cours puisqu'il s'agit du meme objet.
             markGameState(step, true);
-
-            addLog(`Rotation ${position} — ${step.game.name} lancé pour ${formatDuration(step.durationMs)}.`);
+            addLog(t.value.events.rotationGameStarted(position, name, formatDuration(step.durationMs)));
 
             const reason = await waitFor(step.durationMs);
 
             try {
                 await stopFakeGame(step.executable);
             } catch (e) {
-                addLog('warning', `Rotation ${position} — arrêt de ${step.game.name} : ${formatError(e)}`);
+                addLog('warning', t.value.events.rotationStopFailed(position, name, formatError(e)));
             }
             markGameState(step, false);
 
@@ -341,7 +351,7 @@ export const useRotation = createGlobalState(() => {
             step.status = reason === 'skipped' ? 'skipped' : 'done';
             triggerRef(steps);
             if (reason === 'skipped') {
-                addLog(`Rotation ${position} — ${step.game.name} passé manuellement.`);
+                addLog(t.value.events.rotationGameSkipped(position, name));
             }
         }
 
@@ -357,38 +367,38 @@ export const useRotation = createGlobalState(() => {
         stopRequested = false;
 
         addLog(interrupted
-            ? `Rotation interrompue après ${completedCount.value} jeu(x).`
-            : `Rotation terminée : ${completedCount.value} jeu(x) enchaînés.`);
+            ? t.value.events.rotationInterrupted(completedCount.value)
+            : t.value.events.rotationFinished(completedCount.value));
     }
 
-    /** Interrompt la rotation et arrête le jeu en cours. */
+    /** Stops the rotation and the current game. */
     function stop() {
         if (!isRunning.value) return;
         stopRequested = true;
         endWait('stopped');
     }
 
-    /** Termine l'étape en cours immédiatement et passe à la suivante. */
+    /** Ends the current game now and moves on to the next one. */
     function skip() {
         if (!isRunning.value) return;
         endWait('skipped');
     }
 
-    /** Vide la file affichée, une fois la rotation terminée. */
+    /** Clears the queue shown on screen, once the rotation is over. */
     function reset() {
         if (isRunning.value) return;
         steps.value = [];
         currentIndex.value = -1;
-        error.value = null;
+        errorText.value = null;
     }
 
     return {
-        // reglages
+        // settings
         minMinutes,
         maxMinutes,
         count,
         source,
-        // deroulement
+        // progress
         steps,
         currentIndex,
         currentStep,
@@ -408,29 +418,3 @@ export const useRotation = createGlobalState(() => {
         reset,
     };
 });
-
-/** Formate une durée en `1 h 05 min`, `7 min 30 s`, `2 min` ou `45 s`. */
-export function formatDuration(ms: number) {
-    const totalSeconds = Math.max(0, Math.round(ms / 1000));
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    if (hours > 0) return `${hours} h ${String(minutes).padStart(2, '0')} min`;
-    // Les durées rondes sont la norme ici : « 2 min » plutôt que « 2 min 00 s ».
-    if (minutes > 0) {
-        return seconds === 0 ? `${minutes} min` : `${minutes} min ${String(seconds).padStart(2, '0')} s`;
-    }
-    return `${seconds} s`;
-}
-
-/** Formate un compte à rebours en `MM:SS` ou `H:MM:SS`. */
-export function formatCountdown(ms: number) {
-    const totalSeconds = Math.max(0, Math.round(ms / 1000));
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    const base = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-    return hours > 0 ? `${hours}:${base}` : base;
-}

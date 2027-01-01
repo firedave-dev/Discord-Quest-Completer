@@ -2,10 +2,10 @@ import path from 'node:path'
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from '@tailwindcss/vite'
-// @ts-expect-error process is a nodejs global
+
+// @ts-expect-error `process` comes from Node.js, whose types are not installed
 const host = process.env.TAURI_DEV_HOST;
 
-// https://vitejs.dev/config/
 export default defineConfig(async () => ({
   plugins: [vue(), tailwindcss()],
 
@@ -15,12 +15,11 @@ export default defineConfig(async () => ({
     },
   },
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent vite from obscuring rust errors
+  // Keeps the Rust errors visible in the terminal.
   clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
+
   server: {
+    // Tauri always looks for the interface on this port (see `tauri.conf.json`).
     port: 1420,
     strictPort: true,
     host: host || false,
@@ -32,7 +31,7 @@ export default defineConfig(async () => ({
         }
       : undefined,
     watch: {
-      // 3. tell vite to ignore watching `src-tauri`
+      // The Rust files are watched by Tauri.
       ignored: ["**/src-tauri/**"],
     },
   },

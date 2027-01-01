@@ -1,42 +1,43 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { Game, GameExecutable } from '@/types/types';
+import { useI18n } from '@/i18n';
 
-/**
- * Ponts vers les commandes Rust qui manipulent les faux jeux.
+/*
+ * Calls to the Rust side (`src-tauri/src/lib.rs`) that create, start and stop a
+ * simulated game.
  *
- * L'accueil et la rotation automatique passent tous les deux par ici : la forme
- * des charges utiles ne peut donc pas diverger entre les deux écrans.
+ * `executable` must come from `toPayloadExecutable`.
  *
- * `executable` doit avoir été préparé par `toPayloadExecutable`.
+ * `app_id` is sent as text on purpose: Discord identifiers are too long for a
+ * JavaScript number, which would silently change their last digits.
  */
 
-/** Crée le faux exécutable et met en cache l'illustration du jeu. */
+/** Creates the simulation file and downloads the artwork of the game. */
 export function createFakeGame(game: Game, executable: GameExecutable) {
     return invoke('create_fake_game', {
         path: executable.path,
         executable_name: executable.filename,
         path_len: executable.segments,
-        // L'identifiant reste une chaine : les flocons Discord depassent
-        // Number.MAX_SAFE_INTEGER et `Number()` les arrondit (99 % du catalogue),
-        // ce qui casse le dossier du jeu et l'URL du CDN.
         app_id: game.id,
         icon_hash: game.icon_hash ?? null,
         cover_image_hash: game.cover_image_hash ?? null,
     });
 }
 
-/** Lance le faux exécutable ; Discord voit alors le jeu comme démarré. */
+/** Opens the simulation window; Discord then sees the game as running. */
 export function startFakeGame(game: Game, executable: GameExecutable) {
+    const { language } = useI18n();
     return invoke('run_background_process', {
         name: game.name,
         path: executable.path,
         executable_name: executable.filename,
         path_len: executable.segments,
         app_id: game.id,
+        language: language.value,
     });
 }
 
-/** Termine le processus du faux jeu. */
+/** Closes the simulation window. */
 export function stopFakeGame(executable: GameExecutable) {
     return invoke('stop_process', { exec_name: executable.filename! });
 }
