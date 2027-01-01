@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Discord Quest Completer</title>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6a76ff"/>
+      <stop offset="1" stop-color="#4149d6"/>
+    </linearGradient>
+    <!-- Cuts a gap out of the speech bubble so the badge stands apart from it. -->
+    <mask id="badge-gap">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="376" cy="366" r="112" fill="#000"/>
+    </mask>
+  </defs>
+
+  <rect width="512" height="512" rx="116" fill="url(#background)"/>
+
+  <!-- Speech bubble with two eyes -->
+  <g mask="url(#badge-gap)">
+    <path d="M176 112 H336 A100 100 0 0 1 436 212 V232 A100 100 0 0 1 336 332 H232 L158 394 C150 401 138 395 138 384 V325 A100 100 0 0 1 76 232 V212 A100 100 0 0 1 176 112 Z" fill="#fff"/>
+  </g>
+  <ellipse cx="194" cy="216" rx="27" ry="37" fill="#4149d6"/>
+  <ellipse cx="318" cy="216" rx="27" ry="37" fill="#4149d6"/>
+
+  <!-- Golden question mark: the usual sign for "quest ready to hand in" -->
+  <circle cx="376" cy="366" r="92" fill="#ffc83d"/>
+  <path d="M344 342 C344 295 409 295 409 340 C409 367 377 367 377 392" fill="none" stroke="#2b2f8f" stroke-width="25" stroke-linecap="round"/>
+  <circle cx="377" cy="426" r="15" fill="#2b2f8f"/>
+</svg>
