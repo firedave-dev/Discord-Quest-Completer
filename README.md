@@ -62,7 +62,6 @@ Download one of these files from the [Releases](https://github.com/firedave-dev/
 | --- | --- |
 | `discord-quest-completer-win32-x64-….zip` | Portable version: extract it, then run the `.exe` |
 | `Discord.Quest.Completer_…_x64-setup.exe` | Installer |
-| `Discord.Quest.Completer_…_x64_en-US.msi` | MSI installer |
 
 > [!IMPORTANT]
 > With the portable version, keep the `data` folder next to the `.exe` and choose a

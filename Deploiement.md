@@ -120,7 +120,7 @@ pnpm copy:resources
 ```
 
 Durée mesurée pour la première compilation : **11 min 09 s** (compilation Rust)
-plus ~3 min de mise en paquet, WiX étant téléchargé au passage.
+plus la mise en paquet de l'installateur.
 
 Les fichiers produits :
 
@@ -129,12 +129,11 @@ src-tauri/target/release/
 ├── discord-quest-completer.exe                        16,7 Mo  ← application
 ├── data/src-win.exe                                    237 Ko  ← faux exécutable (requis !)
 └── bundle/
-    ├── msi/Discord Quest Completer_1.2.0_…msi         6,2 Mo  ← installateur MSI
     └── nsis/Discord Quest Completer_1.2.0_…exe        4,3 Mo  ← installateur NSIS
 ```
 
-> `data/src-win.exe` est déjà placé par Tauri (clé `resources` de `tauri.conf.json`).
-> La commande `pnpm copy:resources` ne fait que garantir qu'il est à jour.
+> `pnpm copy:resources` place `src-win.exe` dans le dossier `data/`. Créez ce dossier s'il
+> n'existe pas : les versions récentes de Cargo empêchent Tauri de le faire.
 
 > [!IMPORTANT]
 > Pour une distribution **portable**, l'exe principal ne suffit pas : copiez
@@ -256,8 +255,8 @@ Actions gratuites (2 000 par mois sur un compte Free, une minute Windows comptan
 2. Écrivez les notes dans `docs/releases/v<version>.md`.
 3. Lancez le workflow *publish*. Aucun secret n'est nécessaire.
 
-Le résultat est une release au statut **brouillon**, avec le ZIP portable et les deux
-installateurs. Relisez-la dans *Releases*, puis publiez-la.
+Le résultat est une release au statut **brouillon**, avec le ZIP portable et
+l'installateur. Relisez-la dans *Releases*, puis publiez-la.
 
 ### 4.2 `pages.yaml` : miroir de la liste des jeux
 

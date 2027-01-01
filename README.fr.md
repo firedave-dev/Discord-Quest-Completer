@@ -62,7 +62,6 @@ Téléchargez l'un de ces fichiers depuis la page [Releases](https://github.com/
 | --- | --- |
 | `discord-quest-completer-win32-x64-….zip` | Version portable : extraire, puis lancer le `.exe` |
 | `Discord.Quest.Completer_…_x64-setup.exe` | Installateur |
-| `Discord.Quest.Completer_…_x64_en-US.msi` | Installateur MSI |
 
 > [!IMPORTANT]
 > Avec la version portable, gardez le dossier `data` à côté du `.exe` et choisissez un

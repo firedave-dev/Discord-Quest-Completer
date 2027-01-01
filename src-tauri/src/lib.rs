@@ -188,8 +188,8 @@ async fn download_game_art(
 
 /// Finds `src-win.exe`, the small program that is copied for each simulated game.
 ///
-/// It is normally in the `data` folder. The other locations are used during
-/// development.
+/// It is normally in the `data` folder. During development, it is taken directly
+/// from `src-tauri/resources`.
 fn resolve_template_executable(handle: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let exe_path: std::path::PathBuf = env::current_exe().unwrap_or_default();
     let exe_dir = exe_path.parent().unwrap_or_else(|| Path::new("")).to_path_buf();
@@ -200,6 +200,8 @@ fn resolve_template_executable(handle: &tauri::AppHandle) -> Result<std::path::P
     }
     candidates.push(exe_dir.join("data").join("src-win.exe"));
     candidates.push(exe_dir.join("template.exe"));
+    #[cfg(debug_assertions)]
+    candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join("src-win.exe"));
 
     if let Some(found) = candidates.iter().find(|p| p.is_file()) {
         return Ok(found.clone());

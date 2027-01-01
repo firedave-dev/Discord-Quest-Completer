@@ -84,6 +84,14 @@ jobs:
         with:
           args: ${{ matrix.args }}
       
+      # The portable version needs this program in a `data` folder next to the
+      # application. Recent versions of Cargo no longer let Tauri put it there.
+      - name: Add the simulation window to the portable version
+        shell: bash
+        run: |
+          mkdir -p src-tauri/target/release/data
+          cp src-tauri/resources/src-win.exe src-tauri/target/release/data/
+
       - name: Create artifact for release
         id: create_artifact_for_release
         uses: actions/upload-artifact@v4
@@ -132,5 +140,4 @@ jobs:
           body_path: docs/releases/v${{ env.version }}.md
           files: |
             build/${{ env.portable }}.zip
-            tauri-win-release/bundle/msi/*.msi
             tauri-win-release/bundle/nsis/*.exe
