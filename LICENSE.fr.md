@@ -8,7 +8,7 @@ Copyright (c) 2025 Mark Terence Tiglao<br />
 Copyright (c) 2026-2027 firedave-dev
 
 L'autorisation est accordée, gratuitement, à toute personne obtenant une copie de ce
-logiciel et des fichiers de documentation associés (le « Logiciel »), d'utiliser le
+logiciel et des fichiers de documentation associés (le « Logiciel »), d'exploiter le
 Logiciel sans restriction, y compris, sans s'y limiter, les droits d'utiliser, de copier,
 de modifier, de fusionner, de publier, de distribuer, de concéder en sous-licence et/ou de
 vendre des copies du Logiciel, et d'autoriser les personnes à qui le Logiciel est fourni à
