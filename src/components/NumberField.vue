@@ -7,6 +7,8 @@
  */
 const props = defineProps<{
     label: string;
+    /** Keeps the label for screen readers only, when a visible text already explains the field. */
+    hideLabel?: boolean;
     min: number;
     max: number;
 }>();
@@ -47,7 +49,7 @@ function commit(event: Event) {
 
 <template>
     <label class="block">
-        <span class="mb-1.5 block text-xs text-muted">{{ label }}</span>
+        <span :class="hideLabel ? 'sr-only' : 'mb-1.5 block text-xs text-muted'">{{ label }}</span>
         <input
             class="input px-2.5 py-2"
             type="number"

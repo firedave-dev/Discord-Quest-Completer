@@ -1,4 +1,3 @@
-
 export interface GameExecutable {
   is_launcher: boolean;
   name: string;
@@ -7,7 +6,10 @@ export interface GameExecutable {
   path?: string;
   segments?: number;
   is_running?: boolean;
-  is_installed?: boolean;
+  /** The simulation is being started or stopped. */
+  is_busy?: boolean;
+  /** When the simulation closes by itself, in milliseconds (same as `Date.now()`). */
+  stops_at?: number;
 }
 export interface Game {
     uid?: string;
@@ -19,13 +21,4 @@ export interface Game {
     /** Names of the icon and banner files on Discord's image server. */
     icon_hash?: string | null;
     cover_image_hash?: string | null;
-    is_running?: boolean;
-    is_installed?: boolean;
-}
-
-export interface GameActionsProvider {
-  canPlayGame: (game: Game | null) => boolean;
-  isGameInstalled: (game: Game | null) => boolean;
-  isExecutableRunning: (executable: GameExecutable) => boolean;
-  isGameExecutableInstalled: (executable: GameExecutable) => boolean;
 }

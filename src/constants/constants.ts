@@ -1,5 +1,3 @@
-import { InjectionKey } from "vue";
-
 export const EXECUTABLE_OS = {
     WINDOWS: 'win32',
     DARWIN: 'darwin',
@@ -25,5 +23,3 @@ export const OS_LABELS: Record<string, string> = {
     [EXECUTABLE_OS.ANDROID]: 'Android',
     [EXECUTABLE_OS.IOS]: 'iOS',
 };
-
-export const GameActionsKey = Symbol() as InjectionKey<string>;

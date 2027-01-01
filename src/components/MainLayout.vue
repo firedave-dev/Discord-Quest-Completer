@@ -80,7 +80,7 @@ const themeTitle = computed(() => t.value.layout.appearance(t.value.theme[mode.v
           <button
             class="btn btn-ghost btn-icon"
             :title="t.layout.openGitHub"
-            @click="openExternal(APP.githubUrl)"
+            @click="openExternal(APP.repositoryUrl)"
           >
             <IconGitHub class="h-4.5 w-4.5" />
             <span class="sr-only">GitHub</span>

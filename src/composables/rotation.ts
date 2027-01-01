@@ -8,6 +8,7 @@ import { useGlobalState } from './app-state';
 import { useFetchGameList } from './fetch-gamelist';
 import { useGameLibrary } from './game-library';
 import { createFakeGame, formatError, startFakeGame, stopFakeGame } from './game-runner';
+import { useSimulations } from './simulations';
 
 /** Where the rotation takes its games from. */
 export const RotationSource = {
@@ -62,6 +63,7 @@ export const useRotation = createGlobalState(() => {
     const { addLog } = useGlobalState();
     const { gameList } = useGameLibrary();
     const { gameDB } = useFetchGameList();
+    const { markRunning } = useSimulations();
     const { t } = useI18n();
 
     /* -------------------------------------------------------------- */
@@ -212,23 +214,6 @@ export const useRotation = createGlobalState(() => {
         addLog('error', t.value.events.rotationImpossible(text()));
     }
 
-    /**
-     * Marks a game as running (or stopped) everywhere in the application.
-     *
-     * `step.executable` is a copy. The original is updated too, so that the Home
-     * page shows "Stop" instead of "Start" for a game launched by the rotation.
-     */
-    function markGameState(step: RotationStep, running: boolean) {
-        step.game.is_running = running;
-        if (running) step.game.is_installed = true;
-
-        const original = step.game.executables?.find(item => item.name === step.executable.name);
-        if (original) {
-            original.is_running = running;
-            if (running) original.is_installed = true;
-        }
-    }
-
     /* -------------------------------------------------------------- */
     /* Waiting                                                         */
     /* -------------------------------------------------------------- */
@@ -330,17 +315,18 @@ export const useRotation = createGlobalState(() => {
                 continue;
             }
 
-            markGameState(step, true);
+            // Lets the Home page show "Stop" for a game started by the rotation.
+            markRunning(step.game.id, step.executable.name, true);
             addLog(t.value.events.rotationGameStarted(position, name, formatDuration(step.durationMs)));
 
             const reason = await waitFor(step.durationMs);
 
             try {
-                await stopFakeGame(step.executable);
+                await stopFakeGame(step.game, step.executable);
             } catch (e) {
                 addLog('warning', t.value.events.rotationStopFailed(position, name, formatError(e)));
             }
-            markGameState(step, false);
+            markRunning(step.game.id, step.executable.name, false);
 
             if (reason === 'stopped') {
                 step.status = 'pending';

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue';
-import { GameActionsKey, OS_LABELS } from '@/constants/constants';
-import { GameActionsProvider, type Game, type GameExecutable } from '@/types/types';
+import { computed } from 'vue';
+import { OS_LABELS } from '@/constants/constants';
+import type { Game, GameExecutable } from '@/types/types';
+import { useSimulations } from '@/composables/simulations';
 import { useI18n } from '@/i18n';
-import { isSupportedExecutable, splitExecutableName, toPayloadExecutable } from '@/utils/executables';
+import { formatCountdown } from '@/utils/duration';
+import { splitExecutableName, supportedExecutables, toPayloadExecutable } from '@/utils/executables';
 import IconPlay from './IconPlay.vue';
 import IconStop from './IconStop.vue';
 
@@ -11,36 +13,18 @@ const props = defineProps<{
     game: Game
 }>();
 
-const emit = defineEmits<{
-    play: [{ game: Game, executable: GameExecutable }]
-    stop: [{ game: Game, executable: GameExecutable }]
-    install_and_play: [{ game: Game, executable: GameExecutable }]
-}>();
-
 const { t } = useI18n();
+const { remainingMs, start, stop } = useSimulations();
 
-const gameActions = inject<GameActionsProvider>(GameActionsKey);
-
-const filteredExecutables = computed(() => props.game.executables.filter(isSupportedExecutable));
+const filteredExecutables = computed(() => supportedExecutables(props.game));
 
 function osLabel(os: string) {
     return OS_LABELS[os] ?? os;
 }
 
-function handleLaunch(executable: GameExecutable) {
-    const payload = { game: props.game, executable: toPayloadExecutable(executable) };
-
-    if (executable.is_running) {
-        emit('stop', payload);
-        return;
-    }
-
-    // The simulation file must be created before it can be started.
-    if (!gameActions?.isGameExecutableInstalled(executable)) {
-        emit('install_and_play', payload);
-    } else {
-        emit('play', payload);
-    }
+function toggle(executable: GameExecutable) {
+    const action = executable.is_running ? stop : start;
+    action(props.game, toPayloadExecutable(executable));
 }
 </script>
 
@@ -70,13 +54,23 @@ function handleLaunch(executable: GameExecutable) {
                 </div>
             </div>
 
+            <!-- Time left before the automatic stop -->
+            <span
+                v-if="remainingMs(executable) !== null"
+                class="mono shrink-0 text-sm font-semibold tabular-nums"
+                :title="t.executables.timeLeft"
+            >
+                {{ formatCountdown(remainingMs(executable) ?? 0) }}
+            </span>
+
             <button
                 class="btn btn-sm shrink-0"
-                :class="gameActions?.isExecutableRunning(executable) ? 'btn-danger' : 'btn-success'"
-                @click="handleLaunch(executable)"
+                :class="executable.is_running ? 'btn-danger' : 'btn-success'"
+                :disabled="executable.is_busy"
+                @click="toggle(executable)"
             >
-                <component :is="gameActions?.isExecutableRunning(executable) ? IconStop : IconPlay" class="h-3 w-3" />
-                {{ gameActions?.isExecutableRunning(executable) ? t.executables.stop : t.executables.start }}
+                <component :is="executable.is_running ? IconStop : IconPlay" class="h-3 w-3" />
+                {{ executable.is_running ? t.executables.stop : t.executables.start }}
             </button>
         </div>
     </div>

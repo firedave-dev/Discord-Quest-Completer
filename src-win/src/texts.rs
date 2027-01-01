@@ -4,6 +4,7 @@
 pub struct Texts {
     pub running: &'static str,
     pub elapsed: &'static str,
+    pub closes_in: &'static str,
     pub hint: &'static str,
     pub source_link: &'static str,
     pub show: &'static str,
@@ -14,6 +15,7 @@ pub struct Texts {
 const ENGLISH: Texts = Texts {
     running: "Simulation running",
     elapsed: "ELAPSED TIME",
+    closes_in: "CLOSES IN",
     hint: "Keep this window open for as long as the Discord quest requires. \
            You can hide it in the notification area.",
     source_link: "Source code on GitHub",
@@ -25,6 +27,7 @@ const ENGLISH: Texts = Texts {
 const FRENCH: Texts = Texts {
     running: "Simulation en cours",
     elapsed: "TEMPS ÉCOULÉ",
+    closes_in: "FERMETURE DANS",
     hint: "Laissez cette fenêtre ouverte le temps demandé par la quête Discord. \
            Vous pouvez la masquer dans la zone de notification.",
     source_link: "Code source sur GitHub",

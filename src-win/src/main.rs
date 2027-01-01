@@ -6,12 +6,13 @@
 //! file and considers that the game is running. The window shows the artwork of
 //! the game and the elapsed time.
 //!
-//! Options: `--title <name>`, `--lang <en|fr>`, `--image <file>`, `--icon <file>`
-//! and `--tray` to start hidden in the notification area.
+//! Options: `--title <name>`, `--lang <en|fr>`, `--image <file>`, `--icon <file>`,
+//! `--stop-after <seconds>` to close by itself, and `--tray` to start hidden in the
+//! notification area.
 
 use std::env;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -28,8 +29,8 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRect, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect,
-    GetCursorPos, GetMessageW, GetSystemMetrics, GetWindowLongPtrW, LoadCursorW, LoadIconW,
+    AdjustWindowRect, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    GetClientRect, GetCursorPos, GetMessageW, GetSystemMetrics, GetWindowLongPtrW, LoadCursorW, LoadIconW,
     PostQuitMessage, RegisterClassW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, TranslateMessage, CW_USEDEFAULT, GWL_EXSTYLE, IDC_ARROW, IDC_HAND,
     MSG, SM_CXSCREEN, SM_CYSCREEN, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL,
@@ -59,7 +60,7 @@ const TIMER_ID: usize = 1;
 const WINDOW_STYLE_FIXED: WINDOW_STYLE =
     WINDOW_STYLE(WS_OVERLAPPED.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0);
 
-const SOURCE_URL: &str = "https://github.com/firedave-dev";
+const SOURCE_URL: &str = "https://github.com/firedave-dev/Discord-Quest-Completer";
 
 #[derive(Debug)]
 struct Config {
@@ -68,6 +69,8 @@ struct Config {
     start_minimized: bool,
     banner: Option<PathBuf>,
     icon: Option<PathBuf>,
+    /// Time after which the window closes by itself, when there is one.
+    stop_after: Option<Duration>,
 }
 
 impl Default for Config {
@@ -78,6 +81,7 @@ impl Default for Config {
             start_minimized: false,
             banner: None,
             icon: None,
+            stop_after: None,
         }
     }
 }
@@ -121,6 +125,14 @@ fn parse_args() -> Config {
                     i += 1;
                 }
             }
+            "--stop-after" => {
+                if i + 1 < args.len() {
+                    config.stop_after = parse_stop_after(&args[i + 1]);
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
             "--tray" => {
                 config.start_minimized = true;
                 i += 1;
@@ -134,6 +146,21 @@ fn parse_args() -> Config {
     config
 }
 
+/// Reads a number of seconds. Zero or anything else means "never close by itself".
+fn parse_stop_after(text: &str) -> Option<Duration> {
+    text.parse().ok().filter(|&seconds| seconds > 0).map(Duration::from_secs)
+}
+
+/// Writes a number of seconds as `HH:MM:SS`.
+fn format_clock(seconds: u64) -> String {
+    format!(
+        "{:02}:{:02}:{:02}",
+        seconds / 3600,
+        (seconds % 3600) / 60,
+        seconds % 60
+    )
+}
+
 /// Everything needed to draw the window.
 struct AppState {
     title: String,
@@ -143,6 +170,7 @@ struct AppState {
     banner: Option<Art>,
     icon: Option<Art>,
     started: Instant,
+    stop_after: Option<Duration>,
     /// Position of the link at the bottom of the window, to detect clicks on it.
     link_rect: RECT,
     /// Scale chosen in the Windows display settings (1.5 for 150 %).
@@ -155,14 +183,13 @@ impl AppState {
         (value as f32 * self.scale).round() as i32
     }
 
-    fn elapsed(&self) -> String {
-        let seconds = self.started.elapsed().as_secs();
-        format!(
-            "{:02}:{:02}:{:02}",
-            seconds / 3600,
-            (seconds % 3600) / 60,
-            seconds % 60
-        )
+    /// Whole seconds left before the window closes by itself.
+    ///
+    /// Computed from the elapsed time shown on screen, so that the two clocks
+    /// always change at the same moment.
+    fn seconds_left(&self) -> Option<u64> {
+        let total = self.stop_after?.as_secs();
+        Some(total.saturating_sub(self.started.elapsed().as_secs()))
     }
 }
 
@@ -374,7 +401,7 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
     );
     paint::draw_text(
         hdc,
-        &app.elapsed(),
+        &format_clock(app.started.elapsed().as_secs()),
         RECT {
             left: pad,
             top: app.px(320),
@@ -385,6 +412,36 @@ fn render(hdc: HDC, client: RECT, app: &mut AppState) {
         theme::TEXT,
         DT_LEFT | DT_SINGLELINE | DT_VCENTER,
     );
+
+    // Time left, on the right, when the window closes by itself
+    if let Some(seconds) = app.seconds_left() {
+        paint::draw_text(
+            hdc,
+            app.texts.closes_in,
+            RECT {
+                left: width / 2,
+                top: app.px(302),
+                right: width - pad,
+                bottom: app.px(318),
+            },
+            font_small,
+            theme::TEXT_MUTED,
+            DT_RIGHT | DT_SINGLELINE | DT_VCENTER,
+        );
+        paint::draw_text(
+            hdc,
+            &format_clock(seconds),
+            RECT {
+                left: width / 2,
+                top: app.px(320),
+                right: width - pad,
+                bottom: app.px(360),
+            },
+            font_timer,
+            theme::TEXT,
+            DT_RIGHT | DT_SINGLELINE | DT_VCENTER,
+        );
+    }
 
     // Instructions
     paint::draw_text(
@@ -511,7 +568,11 @@ unsafe extern "system" fn window_proc(
                 LRESULT(0)
             }
             WM_TIMER if wparam.0 == TIMER_ID => {
-                let _ = InvalidateRect(Some(hwnd), None, false);
+                if state().and_then(|app| app.seconds_left()) == Some(0) {
+                    let _ = DestroyWindow(hwnd);
+                } else {
+                    let _ = InvalidateRect(Some(hwnd), None, false);
+                }
                 LRESULT(0)
             }
             WM_SETCURSOR => {
@@ -683,6 +744,7 @@ fn main() {
         banner: config.banner.as_deref().and_then(Art::load),
         icon: config.icon.as_deref().and_then(Art::load),
         started: Instant::now(),
+        stop_after: config.stop_after,
         link_rect: RECT::default(),
         scale,
     });
@@ -757,5 +819,25 @@ fn main() {
         }
 
         STATE_PTR = std::ptr::null_mut();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_closing_time() {
+        assert_eq!(parse_stop_after("900"), Some(Duration::from_secs(900)));
+        for invalid in ["0", "-5", "abc", "1.5", ""] {
+            assert_eq!(parse_stop_after(invalid), None, "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn writes_the_time() {
+        assert_eq!(format_clock(0), "00:00:00");
+        assert_eq!(format_clock(900), "00:15:00");
+        assert_eq!(format_clock(3661), "01:01:01");
     }
 }

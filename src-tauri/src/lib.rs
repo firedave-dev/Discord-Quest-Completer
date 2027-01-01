@@ -4,21 +4,15 @@
 //!
 //! Each function marked `#[tauri::command]` can be called from the interface.
 
-use once_cell::sync::OnceCell;
 use std::env;
 use std::path::Path;
-use std::sync::Mutex;
-use tauri::{path::BaseDirectory, AppHandle, Emitter, Listener, Manager};
+use tauri::{path::BaseDirectory, Manager};
 
+mod download;
+mod processes;
+mod rich_presence;
 mod rpc;
 mod runner;
-
-/// Connection to Discord used by Rich Presence, when there is one.
-static DISCORD_CLIENT: OnceCell<Mutex<Option<rpc::Client>>> = OnceCell::new();
-
-fn get_discord_client() -> &'static Mutex<Option<rpc::Client>> {
-    DISCORD_CLIENT.get_or_init(|| Mutex::new(None))
-}
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -38,11 +32,16 @@ fn safe_app_id(app_id: &str) -> String {
     }
 }
 
-/// Folder of a simulated game: `games/<app_id>/`, next to the application.
-fn game_root(app_id: &str) -> std::path::PathBuf {
+/// Folder of all the simulated games, next to the application.
+fn games_folder() -> std::path::PathBuf {
     let exe_path: std::path::PathBuf = env::current_exe().unwrap_or_default();
     let exe_dir = exe_path.parent().unwrap_or_else(|| Path::new("")).to_path_buf();
-    exe_dir.join("games").join(safe_app_id(app_id))
+    exe_dir.join("games")
+}
+
+/// Folder of a simulated game: `games/<app_id>/`.
+fn game_root(app_id: &str) -> std::path::PathBuf {
+    games_folder().join(safe_app_id(app_id))
 }
 
 /// Turns one part of a path into a valid Windows folder or file name.
@@ -131,20 +130,10 @@ async fn download_discord_art(
         size
     );
 
-    let bytes = match tauri_plugin_http::reqwest::get(&url).await {
-        Ok(res) if res.status().is_success() => match res.bytes().await {
-            Ok(bytes) => bytes,
-            Err(e) => {
-                println!("Game art body failed ({}): {}", e, url);
-                return false;
-            }
-        },
-        Ok(res) => {
-            println!("Game art unavailable ({}): {}", res.status(), url);
-            return false;
-        }
+    let bytes = match download::image(&url).await {
+        Ok(bytes) => bytes,
         Err(e) => {
-            println!("Game art request failed ({}): {}", e, url);
+            println!("Game art unavailable ({}): {}", e, url);
             return false;
         }
     };
@@ -182,8 +171,12 @@ async fn download_game_art(
         cover_hash.as_str()
     };
 
-    download_discord_art(app_id, banner_hash, 600, &game_banner_path(app_id)).await;
-    download_discord_art(app_id, &icon_hash, 256, &game_icon_path(app_id)).await;
+    let banner_path = game_banner_path(app_id);
+    let icon_path = game_icon_path(app_id);
+    tokio::join!(
+        download_discord_art(app_id, banner_hash, 600, &banner_path),
+        download_discord_art(app_id, &icon_hash, 256, &icon_path),
+    );
 }
 
 /// Finds `src-win.exe`, the small program that is copied for each simulated game.
@@ -234,6 +227,11 @@ async fn create_fake_game(
 
     println!("Game full path: {:?}", target_executable_path);
 
+    // Windows does not allow a running program to be replaced.
+    if processes::is_running(&target_executable_path) {
+        return Ok("Dummy executable already running".to_string());
+    }
+
     let parent = target_executable_path
         .parent()
         .unwrap_or_else(|| Path::new(""));
@@ -274,6 +272,7 @@ async fn run_background_process(
     path_len: i64,
     app_id: String,
     language: String,
+    stop_after_seconds: Option<u32>,
 ) -> Result<String, String> {
     let _ = path_len;
 
@@ -294,6 +293,11 @@ async fn run_background_process(
     let mut command = std::process::Command::new(&executable_path);
     command.args(["--title", name, "--lang", &language]);
 
+    // The window closes by itself, even if this application is closed before.
+    if let Some(seconds) = stop_after_seconds {
+        command.args(["--stop-after", &seconds.to_string()]);
+    }
+
     let banner_path = game_banner_path(&app_id);
     if banner_path.is_file() {
         command.arg("--image").arg(&banner_path);
@@ -313,94 +317,22 @@ async fn run_background_process(
     }
 }
 
+/// Closes the simulation window of a game.
+///
+/// Returns `false` if it was already closed.
 #[tauri::command(rename_all = "snake_case")]
-async fn stop_process(exec_name: String) -> Result<(), String> {
-    let output = std::process::Command::new("taskkill")
-        .arg("/F")
-        .arg("/IM")
-        .arg(exec_name)
-        .output()
-        .map_err(|e| format!("Failed to execute taskkill: {}", e))?;
-
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "Failed to stop process: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ))
-    }
+async fn stop_process(
+    path: &str,
+    executable_name: &str,
+    app_id: String,
+) -> Result<bool, String> {
+    processes::stop(&game_executable_path(&app_id, path, executable_name)?)
 }
 
-/// Shows a game on the Discord profile without starting a process.
-///
-/// The connection stays open until the interface sends the `event_disconnect` event.
+/// Simulations that are running, written `<app_id>/<folder>/<file>`.
 #[tauri::command(rename_all = "snake_case")]
-fn connect_to_discord_rpc_3(handle: AppHandle, activity_json: String, action: String) {
-    let app = handle.clone();
-
-    let event_connecting = "client_connecting";
-    let event_connected = "client_connected";
-    let event_disconnect = "event_disconnect";
-    let event_connect = "event_connect";
-
-    let activity = runner::parse_activity_json(&activity_json).unwrap();
-
-    let connecting_payload = serde_json::json!({
-        "app_id": activity.app_id,
-    });
-
-    let client_option = {
-        let mut client_guard = get_discord_client().lock().unwrap();
-        client_guard.take()
-    };
-
-    let task = tauri::async_runtime::spawn(async move {
-        handle
-            .emit(event_connecting, connecting_payload)
-            .unwrap_or_else(|e| eprintln!("Failed to emit event: {}", e));
-
-        let client = runner::set_activity(activity_json)
-            .await
-            .map_err(|e| {
-                println!("Failed to set activity: {}", e);
-            })
-            .unwrap();
-
-        let connected_payload = serde_json::json!({
-            "app_id": activity.app_id,
-        });
-
-        {
-            let mut client_guard = get_discord_client().lock().unwrap();
-            *client_guard = Some(client);
-        }
-
-        handle
-            .emit(event_connected, connected_payload)
-            .unwrap_or_else(|e| {
-                eprintln!("Failed to emit event: {}", e);
-            });
-
-        handle.listen(event_disconnect, move |_| {
-            println!("Disconnecting from Discord RPC inner");
-            let disconnect_task = tauri::async_runtime::spawn(async move {
-                let client_option = {
-                    let mut client_guard = get_discord_client().lock().unwrap();
-                    client_guard.take()
-                };
-                if let Some(client) = client_option {
-                    client.discord.disconnect().await;
-                    println!("Disconnected from Discord RPC inner");
-                }
-            });
-        });
-    });
-
-    app.listen(event_disconnect, move |_| {
-        println!("Disconnecting from Discord RPC...");
-        task.abort();
-    });
+async fn running_games() -> Vec<String> {
+    processes::list_running(&games_folder())
 }
 
 /// Copy of the Discord list of games, hosted by the original project.
@@ -416,17 +348,14 @@ const GAMELIST_MIRROR_URL: &str =
 const GAMELIST_DISCORD_URL: &str = "https://discord.com/api/applications/detectable";
 
 #[tauri::command(rename_all = "snake_case")]
-async fn fetch_gamelist_gh_mirror() -> tauri::ipc::Response {
-    let res = tauri_plugin_http::reqwest::get(GAMELIST_MIRROR_URL).await;
-    tauri::ipc::Response::new(res.unwrap().text().await.unwrap())
+async fn fetch_gamelist_gh_mirror() -> Result<tauri::ipc::Response, String> {
+    download::json(GAMELIST_MIRROR_URL).await.map(tauri::ipc::Response::new)
 }
 
 #[tauri::command(rename_all = "snake_case")]
-async fn fetch_gamelist_from_discord() -> tauri::ipc::Response {
-    let res = tauri_plugin_http::reqwest::get(GAMELIST_DISCORD_URL).await;
-    tauri::ipc::Response::new(res.unwrap().text().await.unwrap())
+async fn fetch_gamelist_from_discord() -> Result<tauri::ipc::Response, String> {
+    download::json(GAMELIST_DISCORD_URL).await.map(tauri::ipc::Response::new)
 }
-
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -438,7 +367,9 @@ pub fn run() {
             greet,
             create_fake_game,
             stop_process,
-            connect_to_discord_rpc_3,
+            running_games,
+            rich_presence::connect_rich_presence,
+            rich_presence::disconnect_rich_presence,
             run_background_process,
             fetch_gamelist_gh_mirror,
             fetch_gamelist_from_discord
