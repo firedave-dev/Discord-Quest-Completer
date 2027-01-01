@@ -1,15 +1,1 @@
-# Plateformes de financement prises en charge par GitHub
-
 github: [firedave-dev]
-patreon: # nom d'utilisateur Patreon
-open_collective: # nom d'utilisateur Open Collective
-ko_fi: # nom d'utilisateur Ko-fi
-tidelift: # plateforme/paquet, ex. npm/babel
-community_bridge: # nom du projet Community Bridge
-liberapay: # nom d'utilisateur Liberapay
-issuehunt: # nom d'utilisateur IssueHunt
-lfx_crowdfunding: # nom du projet LFX Crowdfunding
-polar: # nom d'utilisateur Polar
-buy_me_a_coffee: # nom d'utilisateur Buy Me a Coffee
-thanks_dev: # nom d'utilisateur thanks.dev
-custom: # jusqu'a 4 URL personnalisees, ex. ['lien1', 'lien2']

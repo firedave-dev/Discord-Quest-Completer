@@ -1,200 +1,186 @@
-<h1 align="center">Discord Quest Completer</h1>
+<div align="center">
 
-<p align="center">
-  Terminez vos quêtes Discord sans installer les jeux.
-</p>
+<img src="public/logo.png" alt="" width="112" />
 
-> Application de bureau Windows qui simule le lancement d'un jeu vérifié par Discord.
-> Elle permet de valider les quêtes Discord et d'afficher une activité de jeu,
-> sans occuper des dizaines de gigaoctets sur votre disque.
+# Discord Quest Completer
 
----
+**Complete Discord quests without installing the games.**
 
-## 📥 Installation
+![Platform](https://img.shields.io/badge/platform-Windows-4149d6)
+![Version](https://img.shields.io/badge/version-1.2.0-4149d6)
+![Languages](https://img.shields.io/badge/languages-English%20%7C%20French-4149d6)
+![License](https://img.shields.io/badge/license-MIT-ffc83d)
 
-### Windows
+**English** · [Français](README.fr.md)
 
-Téléchargez la dernière version depuis la page [Releases](https://github.com/firedave-dev/discord-quest-completer/releases).
+<img src="docs/images/home-en.png" alt="Home page: a game selected in the list, ready to be started" width="820" />
 
-Vous pouvez également compiler l'application vous-même : voir [Environnement de développement](#-environnement-de-développement).
+</div>
+
+> [!WARNING]
+> **Open source project, for educational purposes only.**
+>
+> Simulating a game to complete quests is **against Discord's Terms of Service**.
+> Your account may be suspended and your rewards withdrawn. Whoever uses this
+> software does so **entirely at their own risk**.
+>
+> This project is not affiliated with, or approved by, Discord Inc.
+
+## Contents
+
+- [Features](#features)
+- [Installation](#installation)
+- [Usage](#usage)
+- [How it works](#how-it-works)
+- [Development](#development)
+- [Disclaimer](#disclaimer)
+- [Credits and license](#credits-and-license)
+
+## Features
+
+| | |
+| --- | --- |
+| **Game simulation** | Discord sees a verified game as running, without installing it. |
+| **Automatic rotation** | Runs several games in a row, each for a random time between two limits. |
+| **Up-to-date list** | The games that Discord can detect are downloaded at startup. |
+| **Two languages** | English and French, from the button at the top of the window. |
+| **Light and dark modes** | Or the same as Windows. |
+| **Activity log** | Everything the application does, ready to copy into a bug report. |
+
+Quests that ask you to *play* for 15 minutes are supported. Quests that ask you to
+*stream* a game have not been tested.
+
+## Installation
+
+**Requirements:** Windows 11. Windows 10 should work but has not been tested; it may
+need [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2), which
+Windows 11 already includes.
+
+Download one of these files from the [Releases](https://github.com/firedave-dev/discord-quest-completer/releases) page:
+
+| File | Use |
+| --- | --- |
+| `discord-quest-completer-win32-x64-….zip` | Portable version: extract it, then run the `.exe` |
+| `Discord.Quest.Completer_…_x64-setup.exe` | Installer |
+| `Discord.Quest.Completer_…_x64_en-US.msi` | MSI installer |
 
 > [!IMPORTANT]
-> Placez ou extrayez l'application dans un dossier où vous avez les droits d'écriture et d'exécution.
->
-> L'application crée en effet de faux fichiers de jeu dans son propre dossier.
-> Elle n'a pas besoin des droits administrateur, sauf si vous l'installez dans un
-> emplacement protégé (`C:\Program Files\`, racine de `C:\`, etc.).
+> With the portable version, keep the `data` folder next to the `.exe` and choose a
+> folder you can write to. Avoid `C:\Program Files`: the application creates its
+> files in its own folder.
 
-> [!NOTE]
-> WebView2 est requis. Il est préinstallé sur Windows 11. Sur les versions
-> antérieures, installez-le depuis [le site Microsoft](https://developer.microsoft.com/en-us/microsoft-edge/webview2).
+**To uninstall** the portable version, delete its folder. Nothing is stored elsewhere,
+except your language and appearance settings.
 
-## 🗑️ Désinstallation
+## Usage
 
-Supprimez simplement le dossier dans lequel vous avez extrait l'application. Rien n'est installé ailleurs.
+1. **Search** for a game and add it to your list.
+2. **Select** it in the left column.
+3. Click **Start**, then leave the window open for as long as the quest requires.
 
-Le contenu du dossier ressemble à ceci :
+Check your Discord profile: the game should appear as your current activity.
+
+### Automatic rotation
+
+<div align="center">
+<img src="docs/images/rotation-en.png" alt="Rotation page: settings on the left, queue of games on the right" width="820" />
+</div>
+
+The **Rotation** page runs several games one after the other. Choose where the games
+come from, the shortest and longest time per game, and how many games to run.
+
+| Setting | Allowed values |
+| --- | --- |
+| Time per game | 1 to 60 minutes |
+| Number of games | 1 to 24 |
+
+## How it works
+
+Discord recognises a game by the name of its process, and sometimes by the folder it
+is in. This is what you see under *Registered Games* in the Discord settings.
+
+For each game, the application copies a small program of about 250 KB, gives it the
+name Discord expects, and starts it. This program only opens a window that shows the
+game and the elapsed time.
 
 ```text
 discord-quest-completer/
-├── discord-quest-completer.exe  (application principale)
+├── discord-quest-completer.exe    the application
 ├── data/
-│   ├── src-win.exe              (modèle de faux exécutable)
-├── games/
-│    ├── <id-du-jeu>/
+│   └── src-win.exe                the small program that is copied
+└── games/
+    └── <game id>/                 one folder per simulated game
 ```
 
----
+The `games` folder grows over time. You can delete its content whenever no game is running.
 
-## ✨ Fonctionnalités
+<details>
+<summary><strong>What about Rich Presence?</strong></summary>
 
-- Simuler le lancement d'un jeu vérifié par Discord, sans l'installer.
-- Valider les quêtes Discord nécessitant 15 minutes de jeu (les quêtes « diffuser le jeu » ne sont pas testées).
-- Catalogue à jour : la liste des jeux détectables est récupérée automatiquement au démarrage.
-- Interface en français, thème clair / sombre, journal d'activité intégré.
+<br />
 
-## ⚙️ Fonctionnement
+The advanced options can also display a game on your profile without starting a
+process. This feature is experimental and **does not complete quests**. It uses the
+identifier of an application that does not belong to you, which Discord may treat as
+"self-botting".
 
-L'application crée de petits exécutables qui imitent les processus des vrais jeux,
-ceux que Discord surveille pour détecter un jeu vérifié et alimenter son Rich Presence.
+</details>
 
-Lorsqu'ils sont lancés, ces exécutables déclenchent la détection de Discord. Discord
-vérifie le nom du processus, et parfois le dossier dans lequel il se trouve : c'est
-exactement le mécanisme visible dans « Jeux enregistrés » des paramètres Discord.
+<details>
+<summary><strong>What about Linux and macOS?</strong></summary>
 
-Les faux exécutables sont placés dans un dossier `games/`, à côté de l'exécutable
-principal. Depuis la version v2025.10.07, chaque faux exécutable pèse environ 250 Ko.
-Il pourrait être plus léger, mais cela obligerait l'utilisateur à installer le runtime
-.NET ; l'exécutable actuel utilise l'API Win32 via C++ pour rester compatible partout.
+<br />
 
-> [!TIP]
-> Ces fichiers s'accumulent au fil des lancements. Vous pouvez supprimer manuellement
-> les dossiers créés dans `games/` de temps en temps.
+They are not supported. The simulated program is written for Windows, and how Discord
+detects games run through Wine or Proton remains to be studied.
 
-## 🎯 Cas d'usage
+</details>
 
-- Valider les quêtes Discord sans télécharger des dizaines de gigaoctets.
-- Afficher un jeu récent sur votre statut, même sans le posséder.
-- Économiser de l'espace disque tout en participant aux quêtes.
-- Éviter d'installer l'anti-triche d'un jeu, ou contourner un PC trop peu puissant.
-- Pratique avec une connexion lente ou un stockage limité.
+## Development
 
----
+Built with [Tauri 2](https://tauri.app), [Rust](https://www.rust-lang.org),
+[Vue 3](https://vuejs.org), TypeScript and [Tailwind CSS 4](https://tailwindcss.com).
 
-## 🖥️ Plateformes prises en charge
-
-- Windows 11 (non testé sur Windows 10, mais devrait fonctionner).
-
-### 🐧 Linux et 🍎 macOS ?
-
-_En bref : Linux et macOS ne sont pas pris en charge._
-
-Seul Windows l'est aujourd'hui. L'objectif est de garder le faux exécutable très
-léger (~100 Ko). Sous Windows, Rust et la crate `windows` permettent de créer une
-fenêtre factice compilée en 136 Ko. Une version C# .NET ne pèse que 7 Ko, mais
-exige le runtime .NET 4.7 chez l'utilisateur.
-
-Pour Linux, la détection par Discord (Wine, Proton…) reste à explorer. Lancer la
-version Windows sous Wine est également compliqué : certaines dépendances comme
-WebView2 s'installent difficilement.
-
----
-
-## 🛠️ Pile technique
-
-- 🦀 Rust
-- 🌐 Vue 3 + TypeScript
-- 🎨 Tailwind CSS v4
-- 🧰 Tauri 2
-
-## 🧑‍💻 Environnement de développement
-
-> [!TIP]
-> Pour l'installation pas à pas de Rust/Cargo, la compilation Windows et la mise
-> en ligne sur un dépôt privé, voir **[Deploiement.md](Deploiement.md)**.
-
-### Éditeur recommandé
-
-- [VS Code](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
-
-### Prérequis
-
-- Tauri — installez les [prérequis](https://tauri.app/start/prerequisites/), dont Rust.
-- Node.js 20 ou plus récent.
-- pnpm — gestionnaire de paquets utilisé pour la partie frontend.
-
-### Démarrer
-
-Installez les dépendances du frontend :
+You need [Node.js](https://nodejs.org) 20 or later, [pnpm](https://pnpm.io) 8 and the
+[Tauri prerequisites](https://tauri.app/start/prerequisites/), which include Rust.
 
 ```bash
-pnpm install
+pnpm install              # install the dependencies
+pnpm build:runner:win     # build the simulation window…
+pnpm copy:runner:win      # …and copy it into the application
+pnpm tauri dev            # start the application
 ```
 
-Compilez et copiez le faux exécutable depuis `src-win` vers les ressources de l'application Tauri :
+To build the final version, run `pnpm tauri build`.
 
-```bash
-pnpm build:runner:win && pnpm copy:runner:win
-```
+| Folder | Content |
+| --- | --- |
+| `src/` | Interface: pages, components and shared state |
+| `src/i18n/` | English and French texts |
+| `src-tauri/` | Rust side of the application: files, processes, downloads |
+| `src-win/` | Simulation window copied for each game |
+| `.github/workflows/` | Checks and preparation of releases |
 
-Lancez ensuite l'application en mode développement :
+To add a language, follow the comment at the top of [`src/i18n/index.ts`](src/i18n/index.ts).
 
-```bash
-pnpm tauri dev
-```
+A more detailed guide is available in French: [Deploiement.md](Deploiement.md).
 
-La liste des jeux détectables peut aussi être récupérée manuellement depuis l'API
-Discord (`GET /api/applications/detectable`) et placée dans `src/assets/gamelist.json`.
+## Disclaimer
 
-### Structure du frontend
+This software is provided to study how Discord detects games. Before using it, make
+sure you understand the following:
 
-```text
-src/
-├── components/     composants réutilisables (recherche, dialogues, icônes…)
-├── composables/    état global, thème, récupération du catalogue de jeux
-├── constants/      identité de l'application et liens externes
-├── pages/          Accueil et Journal
-└── theme/          système de design (jetons de couleur, composants CSS)
-```
+- It is **against the [Discord Terms of Service](https://discord.com/terms)**.
+- Your account may be limited, suspended or deleted.
+- The software is provided **without any warranty**. Neither its authors nor its
+  maintainers can be held responsible for the consequences of its use.
+- Respect the rights of game publishers and of Discord's partners.
 
-Les couleurs, arrondis et styles de boutons sont centralisés dans
-[`src/theme/style.css`](src/theme/style.css). Les liens externes et le nom de
-l'application le sont dans [`src/constants/constants.ts`](src/constants/constants.ts).
+Discord is a trademark of Discord Inc. It is mentioned here for descriptive purposes only.
 
----
+## Credits and license
 
-## 💭 À propos du Rich Presence
+Based on [discord-quest-completer](https://github.com/markterence/discord-quest-completer)
+by Mark Terence Tiglao. This version is maintained by [firedave-dev](https://github.com/firedave-dev).
 
-L'application propose aussi une fonctionnalité expérimentale de Rich Presence.
-Elle se connecte à la passerelle RPC de Discord pour envoyer une activité avec
-l'identifiant du jeu sélectionné, même si celui-ci ne tourne pas réellement.
-
-> [!WARNING]
-> Cette option ne valide **pas** les quêtes : Discord doit détecter un vrai processus pour cela.
-> Elle utilise l'identifiant d'une application Discord qui ne vous appartient pas, ce qui
-> peut être considéré comme du « self-botting » et entraîner un signalement de votre compte.
-> À utiliser à vos propres risques.
-
-Voir la [documentation développeur Discord](https://discord.com/developers/docs/quick-start/getting-started#step-1-creating-an-app).
-
-## ⚖️ Avertissement
-
-Cet outil est fourni à des fins éducatives et pour un usage personnel. Respectez les
-conditions d'utilisation de Discord ainsi que les droits de ses partenaires, des
-éditeurs de jeux et des annonceurs.
-
-Les auteurs et mainteneurs de ce projet ne sauraient être tenus responsables des
-dommages, suspensions de compte ou autres conséquences liées à l'utilisation de ce
-logiciel. Utilisation à vos propres risques.
-
-Discord est une marque déposée de Discord Inc. Elle n'est citée ici qu'à titre
-descriptif et n'implique aucune affiliation, sponsorisation ou approbation de la
-part de Discord Inc.
-
----
-
-## 📄 Licence
-
-[Licence MIT](LICENSE) — © Mark Terence Tiglao, 2025.
-
-Ce dépôt est maintenu par [firedave-dev](https://github.com/firedave-dev).
+Distributed under the [MIT license](LICENSE).

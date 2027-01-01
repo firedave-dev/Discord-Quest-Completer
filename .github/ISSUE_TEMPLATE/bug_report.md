@@ -1,32 +1,28 @@
 ---
-name: Rapport de bug
-about: Signaler un problème pour aider à améliorer l'application
+name: Bug report
+about: Report a problem to help improve the application
 title: ''
-labels: ''
+labels: 'bug'
 assignees: ''
 
 ---
 
-**Description du problème**
-Décrivez clairement et brièvement le bug rencontré.
+**What happened?**
+Describe the problem in a few words.
 
-**Étapes pour reproduire**
-1. Aller sur « … »
-2. Cliquer sur « … »
-3. Faire défiler jusqu'à « … »
+**How to reproduce it**
+1. Go to "…"
+2. Click "…"
 
-**Comportement attendu**
-Décrivez ce qui aurait dû se passer.
+**What did you expect?**
+Describe what should have happened.
 
-**Captures d'écran**
-Si possible, ajoutez des captures d'écran pour illustrer le problème.
+**Screenshots**
+Add screenshots if they help.
 
-**Environnement**
- - Système : [ex. Windows 10, Windows 11 24H2]
- - Version de l'application : [ex. v2025.10.07]
+**Environment**
+ - Windows version: [e.g. Windows 11 24H2]
+ - Application version: [e.g. 1.2.0]
 
-**Journal d'activité**
-Ouvrez l'onglet « Journal » dans l'application, cliquez sur « Copier » et collez le contenu ici.
-
-**Contexte supplémentaire**
-Toute autre information utile.
+**Activity log**
+Open the "Log" page of the application, click "Copy" and paste the content here.
