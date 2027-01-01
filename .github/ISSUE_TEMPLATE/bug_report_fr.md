@@ -22,7 +22,7 @@ Ajoutez des captures d'écran si elles sont utiles.
 
 **Environnement**
  - Version de Windows : [ex. Windows 11 24H2]
- - Version de l'application : [ex. 1.1.0]
+ - Version de l'application : [ex. 1.1.2]
 
 **Journal d'activité**
 Ouvrez la page « Journal » de l'application, cliquez sur « Copier » et collez le contenu ici.

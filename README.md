@@ -7,7 +7,7 @@
 **Complete Discord quests without installing the games.**
 
 ![Platform](https://img.shields.io/badge/platform-Windows-4149d6)
-![Version](https://img.shields.io/badge/version-1.1.0-4149d6)
+![Version](https://img.shields.io/badge/version-1.1.2-4149d6)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20French-4149d6)
 ![License](https://img.shields.io/badge/license-MIT-ffc83d)
 
@@ -41,8 +41,10 @@
 | | |
 | --- | --- |
 | **Game simulation** | Discord sees a verified game as running, without installing it. |
+| **Automatic stop** | The game closes by itself, after 15 minutes or the time you choose. |
 | **Automatic rotation** | Runs several games in a row, each for a random time between two limits. |
-| **Up-to-date list** | The games that Discord can detect are downloaded at startup. |
+| **Your own list** | The games you add are still there the next time you open the application. |
+| **Up-to-date catalogue** | The games that Discord can detect are downloaded at startup. Without internet, a copy is used. |
 | **Two languages** | English and French, from the button at the top of the window. |
 | **Light and dark modes** | Or the same as Windows. |
 | **Activity log** | Everything the application does, ready to copy into a bug report. |
@@ -69,15 +71,19 @@ Download one of these files from the [Releases](https://github.com/firedave-dev/
 > files in its own folder.
 
 **To uninstall** the portable version, delete its folder. Nothing is stored elsewhere,
-except your language and appearance settings.
+except your list of games and your settings.
 
 ## Usage
 
 1. **Search** for a game and add it to your list.
 2. **Select** it in the left column.
-3. Click **Start**, then leave the window open for as long as the quest requires.
+3. Click **Start** and leave the window open. It closes by itself when the time is up.
 
 Check your Discord profile: the game should appear as your current activity.
+
+The game runs for 15 minutes unless you choose another time, from 1 to 60 minutes. Untick
+the box to stop it yourself. If Discord has not finished counting when the game stops, start
+it again for a minute or two.
 
 ### Automatic rotation
 
@@ -101,6 +107,8 @@ is in. This is what you see under *Registered Games* in the Discord settings.
 For each game, the application copies a small program of about 250 KB, gives it the
 name Discord expects, and starts it. This program only opens a window that shows the
 game and the elapsed time.
+
+Stopping a game only closes this small program. The real game, if you have it, stays open.
 
 ```text
 discord-quest-completer/

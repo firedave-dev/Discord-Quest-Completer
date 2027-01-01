@@ -7,7 +7,7 @@
 **Terminez vos quêtes Discord sans installer les jeux.**
 
 ![Plateforme](https://img.shields.io/badge/plateforme-Windows-4149d6)
-![Version](https://img.shields.io/badge/version-1.1.0-4149d6)
+![Version](https://img.shields.io/badge/version-1.1.2-4149d6)
 ![Langues](https://img.shields.io/badge/langues-anglais%20%7C%20fran%C3%A7ais-4149d6)
 ![Licence](https://img.shields.io/badge/licence-MIT-ffc83d)
 
@@ -41,8 +41,10 @@
 | | |
 | --- | --- |
 | **Simulation de jeu** | Discord voit un jeu vérifié comme lancé, sans l'installer. |
+| **Arrêt automatique** | Le jeu se ferme tout seul, après 15 minutes ou la durée de votre choix. |
 | **Rotation automatique** | Enchaîne plusieurs jeux, chacun pendant une durée tirée au hasard entre deux bornes. |
-| **Liste à jour** | Les jeux que Discord sait détecter sont téléchargés au démarrage. |
+| **Votre liste** | Les jeux ajoutés sont toujours là à la prochaine ouverture de l'application. |
+| **Catalogue à jour** | Les jeux que Discord sait détecter sont téléchargés au démarrage. Sans internet, une copie est utilisée. |
 | **Deux langues** | Anglais et français, depuis le bouton en haut de la fenêtre. |
 | **Modes clair et sombre** | Ou identique à Windows. |
 | **Journal d'activité** | Tout ce que fait l'application, prêt à copier dans un signalement. |
@@ -69,15 +71,19 @@ Téléchargez l'un de ces fichiers depuis la page [Releases](https://github.com/
 > ses fichiers dans son propre dossier.
 
 **Pour désinstaller** la version portable, supprimez son dossier. Rien n'est enregistré
-ailleurs, à part vos réglages de langue et d'apparence.
+ailleurs, à part votre liste de jeux et vos réglages.
 
 ## Utilisation
 
 1. **Recherchez** un jeu et ajoutez-le à votre liste.
 2. **Sélectionnez-le** dans la colonne de gauche.
-3. Cliquez sur **Lancer**, puis laissez la fenêtre ouverte le temps demandé par la quête.
+3. Cliquez sur **Lancer** et laissez la fenêtre ouverte. Elle se ferme toute seule à la fin du temps.
 
 Vérifiez votre profil Discord : le jeu doit apparaître comme activité en cours.
+
+Le jeu tourne 15 minutes, sauf si vous choisissez une autre durée, de 1 à 60 minutes.
+Décochez la case pour l'arrêter vous-même. Si Discord n'a pas fini de compter quand le jeu
+s'arrête, relancez-le une minute ou deux.
 
 ### Rotation automatique
 
@@ -101,6 +107,8 @@ se trouve. C'est ce que montre la page *Jeux enregistrés* des paramètres Disco
 Pour chaque jeu, l'application copie un petit programme d'environ 250 Ko, lui donne le
 nom attendu par Discord, puis le lance. Ce programme se contente d'ouvrir une fenêtre
 qui affiche le jeu et le temps écoulé.
+
+Arrêter un jeu ne ferme que ce petit programme. Le vrai jeu, si vous l'avez, reste ouvert.
 
 ```text
 discord-quest-completer/

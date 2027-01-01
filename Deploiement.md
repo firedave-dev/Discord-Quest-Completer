@@ -1,8 +1,7 @@
 # Déploiement — Discord Quest Completer
 
-Guide complet : installer Rust/Cargo, compiler l'application sous Windows, puis
-publier ce dossier dans un dépôt **privé** sur votre compte GitHub
-([firedave-dev](https://github.com/firedave-dev)).
+Guide complet : installer les outils, compiler l'application sous Windows, puis
+publier votre propre copie sur GitHub.
 
 Toutes les commandes se lancent depuis la racine du projet, dans **PowerShell**.
 
@@ -10,19 +9,15 @@ Toutes les commandes se lancent depuis la racine du projet, dans **PowerShell**.
 
 ## 1. Prérequis
 
-| Outil | Version minimale | État sur votre machine |
-| --- | --- | --- |
-| Node.js | 20+ | ✅ v26.5.1 |
-| pnpm | 8+ | ✅ 8.15.3 |
-| Git | 2.x | ✅ 2.55 |
-| Rust / Cargo | stable | ✅ 1.97.1 (`stable-x86_64-pc-windows-msvc`) |
-| MSVC Build Tools | VS 2022 | ✅ Build Tools 2022 — 17.14 |
-| WebView2 | — | ✅ préinstallé sur Windows 11 |
-| GitHub CLI (`gh`) | — | ❌ optionnel, voir 3.3 |
-
-> [!NOTE]
-> Les sections 1 et 2 ont été exécutées avec succès le 19/08/2026 : les durées et
-> tailles indiquées plus bas sont celles réellement mesurées sur cette machine.
+| Outil | Version minimale |
+| --- | --- |
+| Node.js | 20 |
+| pnpm | 8 |
+| Git | 2 |
+| Rust et Cargo | stable (`stable-x86_64-pc-windows-msvc`) |
+| MSVC Build Tools | Visual Studio 2022 |
+| WebView2 | déjà présent sur Windows 11 |
+| GitHub CLI (`gh`) | facultatif, voir la partie 3 |
 
 ### 1.1 Outils de compilation C++ (à faire **avant** Rust)
 
@@ -129,7 +124,7 @@ src-tauri/target/release/
 ├── discord-quest-completer.exe                        16,7 Mo  ← application
 ├── data/src-win.exe                                    237 Ko  ← faux exécutable (requis !)
 └── bundle/
-    └── nsis/Discord Quest Completer_1.1.0_…exe        4,3 Mo  ← installateur NSIS
+    └── nsis/Discord Quest Completer_1.1.2_…exe        4,3 Mo  ← installateur NSIS
 ```
 
 > `pnpm copy:resources` place `src-win.exe` dans le dossier `data/`. Créez ce dossier s'il
@@ -151,102 +146,42 @@ pnpm build     # vue-tsc + vite, ~3 s
 
 ---
 
-## 3. Publier sur un dépôt privé
+## 3. Publier votre propre copie
 
-> [!NOTE]
-> **Les étapes 3.1 et 3.2 sont déjà faites.** Le dépôt local est initialisé sur la
-> branche `main` avec deux commits (100 fichiers, 2,6 Mo) et un `.gitattributes`.
-> Il ne reste plus qu'à créer le dépôt distant et à envoyer : passez en 3.3 ou 3.4.
+La licence MIT vous autorise à modifier et à republier le projet, à condition de garder
+le fichier `LICENSE`.
+
+Le plus simple est de cliquer sur **Fork** en haut de la
+[page du projet](https://github.com/firedave-dev/Discord-Quest-Completer), puis de
+récupérer votre copie :
+
+```powershell
+git clone https://github.com/<votre-compte>/Discord-Quest-Completer.git
+cd Discord-Quest-Completer
+pnpm install
+```
+
+Avec la [ligne de commande GitHub](https://cli.github.com), une seule commande fait les deux :
+
+```powershell
+gh repo fork firedave-dev/Discord-Quest-Completer --clone
+```
+
+> [!TIP]
+> Votre adresse e-mail est inscrite dans chacun de vos commits. Pour ne pas la rendre
+> publique, utilisez l'adresse anonyme fournie dans les
+> [réglages de GitHub](https://github.com/settings/emails) :
 >
-> Les commits portent l'identité Git configurée sur la machine
-> (`dav.js <adresse-masquee@example.com>`). Pour les réattribuer à `firedave-dev`,
-> corrigez l'identité (3.1) puis lancez
-> `git rebase --root --exec "git commit --amend --no-edit --reset-author"`.
-
-Deux méthodes pour la suite : la ligne de commande (`gh`, recommandée) ou l'interface web.
-
-### 3.1 Vérifier l'identité Git
-
-```powershell
-git config --global user.name
-git config --global user.email
-```
-
-Si ces valeurs ne correspondent pas à votre compte GitHub, corrigez-les :
-
-```powershell
-git config --global user.name "firedave-dev"
-git config --global user.email "votre-adresse@example.com"
-```
-
-### 3.2 Initialiser le dépôt local
-
-```powershell
-git init -b main
-git add .
-git commit -m "Version initiale : interface française repensée"
-```
-
-`git add .` respecte les `.gitignore` du projet : `node_modules/`, `dist/`,
-les dossiers `target/` de Rust et les `.exe` compilés sont exclus automatiquement.
-Vérifiez avant de valider :
-
-```powershell
-git status --short
-```
-
-> Le fichier `src/assets/gamelist.json` (1,5 Mo) **doit** être versionné : c'est
-> la liste de secours utilisée hors ligne.
-
-### 3.3 Méthode A — GitHub CLI (recommandée)
-
-```powershell
-winget install --id GitHub.cli
-```
-
-> [!IMPORTANT]
-> Lancez cette commande **vous-même, dans un terminal interactif** : `winget` peut
-> demander une confirmation ou une élévation qu'un script automatisé ne peut pas
-> fournir (l'installation reste alors bloquée sans message).
-
-Rouvrez le terminal, puis :
-
-```powershell
-gh auth login
-```
-
-Choisissez `GitHub.com` → `HTTPS` → `Login with a web browser`, et collez le code
-affiché dans le navigateur.
-
-Création du dépôt privé et premier envoi en une commande :
-
-```powershell
-gh repo create firedave-dev/Discord-Quest-Completer --private --source=. --remote=origin --push
-```
-
-### 3.4 Méthode B — Interface web
-
-1. Sur [github.com/new](https://github.com/new) : nom `discord-quest-completer`,
-   visibilité **Private**. **N'ajoutez ni README, ni .gitignore, ni licence** —
-   ils existent déjà et créeraient un conflit.
-2. Reliez et envoyez :
-
-```powershell
-git remote add origin https://github.com/firedave-dev/Discord-Quest-Completer.git
-git push -u origin main
-```
-
-L'authentification demandera un
-[jeton d'accès personnel](https://github.com/settings/tokens) (portée `repo`) à
-utiliser comme mot de passe — pas votre mot de passe GitHub.
+> ```powershell
+> git config user.email "<identifiant>+<votre-compte>@users.noreply.github.com"
+> ```
 
 ---
 
 ## 4. Configurer les GitHub Actions
 
 Trois workflows sont fournis. Aucun ne démarre tout seul à heure fixe : ils se lancent
-depuis l'onglet *Actions* → *Run workflow*. En dépôt privé, ils consomment vos minutes
-Actions gratuites (2 000 par mois sur un compte Free, une minute Windows comptant double).
+depuis l'onglet *Actions* → *Run workflow*. Ils sont gratuits sur un dépôt public.
 
 ### 4.1 `build-release.yaml` : préparer une release
 
@@ -265,7 +200,7 @@ Publie `detectable.json` sur GitHub Pages. Il attend les secrets `DETECTABLE_END
 
 > [!NOTE]
 > L'application n'en a pas besoin : elle utilise le miroir du projet d'origine.
-> GitHub Pages n'est pas disponible sur les dépôts privés avec un compte Free.
+> Sur un compte gratuit, GitHub Pages n'est disponible que pour les dépôts publics.
 
 Si vous activez ce miroir un jour, remplacez l'adresse `GAMELIST_MIRROR_URL` dans
 [`src-tauri/src/lib.rs`](src-tauri/src/lib.rs) et autorisez le domaine dans
@@ -274,7 +209,7 @@ Si vous activez ce miroir un jour, remplacez l'adresse `GAMELIST_MIRROR_URL` dan
 ### 4.3 `rust-check.yml` : vérifications
 
 Teste et compile toute l'application, à la demande et sur chaque pull request qui modifie
-le code Rust. Aucun secret n'est nécessaire.
+le code. Aucun secret n'est nécessaire.
 
 ---
 
@@ -312,7 +247,7 @@ curl.exe -L -o src/assets/gamelist.json https://discord.com/api/applications/det
 | `src-win.exe: No such file or directory` | Lancez `pnpm sync:runner` avant de compiler. |
 | L'app démarre mais aucun jeu ne se lance | `data/src-win.exe` absent à côté de l'exe, ou dossier en lecture seule. |
 | `pnpm tauri build` très lent | Normal la première fois (compilation complète de Rust). |
-| `remote: Repository not found` au push | Dépôt privé + authentification : refaites `gh auth login` ou régénérez le jeton. |
+| `remote: Repository not found` au push | Vous n'êtes pas connecté à GitHub, ou pas avec le bon compte : lancez `gh auth login`. |
 
 ---
 
