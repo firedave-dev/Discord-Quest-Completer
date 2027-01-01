@@ -7,7 +7,7 @@
 **Complete Discord quests without installing the games.**
 
 ![Platform](https://img.shields.io/badge/platform-Windows-4149d6)
-![Version](https://img.shields.io/badge/version-1.2.0-4149d6)
+![Version](https://img.shields.io/badge/version-1.1.0-4149d6)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20French-4149d6)
 ![License](https://img.shields.io/badge/license-MIT-ffc83d)
 
@@ -56,7 +56,7 @@ Quests that ask you to *play* for 15 minutes are supported. Quests that ask you 
 need [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2), which
 Windows 11 already includes.
 
-Download one of these files from the [Releases](https://github.com/firedave-dev/discord-quest-completer/releases) page:
+Download one of these files from the [Releases](https://github.com/firedave-dev/Discord-Quest-Completer/releases) page:
 
 | File | Use |
 | --- | --- |

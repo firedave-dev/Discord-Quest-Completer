@@ -7,7 +7,7 @@
 **Terminez vos quêtes Discord sans installer les jeux.**
 
 ![Plateforme](https://img.shields.io/badge/plateforme-Windows-4149d6)
-![Version](https://img.shields.io/badge/version-1.2.0-4149d6)
+![Version](https://img.shields.io/badge/version-1.1.0-4149d6)
 ![Langues](https://img.shields.io/badge/langues-anglais%20%7C%20fran%C3%A7ais-4149d6)
 ![Licence](https://img.shields.io/badge/licence-MIT-ffc83d)
 
@@ -56,7 +56,7 @@ qui demandent de *diffuser* un jeu n'ont pas été testées.
 testé ; il peut nécessiter [WebView2](https://developer.microsoft.com/fr-fr/microsoft-edge/webview2),
 déjà inclus dans Windows 11.
 
-Téléchargez l'un de ces fichiers depuis la page [Releases](https://github.com/firedave-dev/discord-quest-completer/releases) :
+Téléchargez l'un de ces fichiers depuis la page [Releases](https://github.com/firedave-dev/Discord-Quest-Completer/releases) :
 
 | Fichier | Usage |
 | --- | --- |

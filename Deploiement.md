@@ -129,7 +129,7 @@ src-tauri/target/release/
 ├── discord-quest-completer.exe                        16,7 Mo  ← application
 ├── data/src-win.exe                                    237 Ko  ← faux exécutable (requis !)
 └── bundle/
-    └── nsis/Discord Quest Completer_1.2.0_…exe        4,3 Mo  ← installateur NSIS
+    └── nsis/Discord Quest Completer_1.1.0_…exe        4,3 Mo  ← installateur NSIS
 ```
 
 > `pnpm copy:resources` place `src-win.exe` dans le dossier `data/`. Créez ce dossier s'il
@@ -221,7 +221,7 @@ affiché dans le navigateur.
 Création du dépôt privé et premier envoi en une commande :
 
 ```powershell
-gh repo create firedave-dev/discord-quest-completer --private --source=. --remote=origin --push
+gh repo create firedave-dev/Discord-Quest-Completer --private --source=. --remote=origin --push
 ```
 
 ### 3.4 Méthode B — Interface web
@@ -232,7 +232,7 @@ gh repo create firedave-dev/discord-quest-completer --private --source=. --remot
 2. Reliez et envoyez :
 
 ```powershell
-git remote add origin https://github.com/firedave-dev/discord-quest-completer.git
+git remote add origin https://github.com/firedave-dev/Discord-Quest-Completer.git
 git push -u origin main
 ```
 

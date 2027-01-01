@@ -14,7 +14,7 @@ export const APP = {
     tagline: 'Complete Discord quests without installing the games',
     author: 'firedave-dev',
     githubUrl: 'https://github.com/firedave-dev',
-    repositoryUrl: 'https://github.com/firedave-dev/discord-quest-completer',
+    repositoryUrl: 'https://github.com/firedave-dev/Discord-Quest-Completer',
 } as const;
 
 /** Names of the operating systems, as shown on screen. */

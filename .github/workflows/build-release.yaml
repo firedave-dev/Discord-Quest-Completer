@@ -134,7 +134,7 @@ jobs:
         with:
           tag_name: v${{ env.version }}
           target_commitish: ${{ github.sha }}
-          name: v${{ env.version }}
+          name: Discord Quest Completer ${{ env.version }}
           draft: true
           fail_on_unmatched_files: true
           body_path: docs/releases/v${{ env.version }}.md

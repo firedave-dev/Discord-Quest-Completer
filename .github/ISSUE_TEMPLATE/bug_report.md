@@ -22,7 +22,7 @@ Add screenshots if they help.
 
 **Environment**
  - Windows version: [e.g. Windows 11 24H2]
- - Application version: [e.g. 1.2.0]
+ - Application version: [e.g. 1.1.0]
 
 **Activity log**
 Open the "Log" page of the application, click "Copy" and paste the content here.
